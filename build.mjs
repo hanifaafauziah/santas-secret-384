@@ -1,8 +1,11 @@
-import {execFileSync} from 'node:child_process';
-import {existsSync,mkdirSync,writeFileSync} from 'node:fs';
-const archive=['Santas_Secret_384(1).zip','Santas_Secret_384.zip'].find(existsSync);
-if(!archive)throw new Error('Upload the original Santas_Secret_384.zip to the repository root before deployment.');
-const read=name=>execFileSync('unzip',['-p',archive,name+'.html'],{encoding:'utf8',maxBuffer:8*1024*1024});
+import {brotliDecompressSync} from 'node:zlib';
+import {createHash} from 'node:crypto';
+import {readFileSync,mkdirSync,writeFileSync} from 'node:fs';
+const encoded=Array.from({length:7},(_,i)=>readFileSync('original/part'+i+'.b64','utf8').trim()).join('');
+const raw=brotliDecompressSync(Buffer.from(encoded,'base64'));
+if(createHash('sha256').update(raw).digest('hex')!=='71a921a7829618a4abf0e104a4a4030832b825b83722cd0bd5360d8192f03c39')throw new Error('Original frontend integrity mismatch');
+const source=JSON.parse(raw.toString('utf8'));
+const read=name=>{if(typeof source[name]!=='string')throw Error('Missing template '+name);return source[name]};
 const api='https://uybwxnknvkwtmesgiret.supabase.co';
 const publicKey='sb_publishable_O5IIjwjzVHYmD5r-Vfs9rA_WKNuEEvK';
 const bridge = '<script>const SANTA_URL='+JSON.stringify(api)+', SANTA_KEY='+JSON.stringify(publicKey)+'; const ADMIN_PAGE='+ 'ADMIN_FLAG' +'; let adminToken=sessionStorage.getItem("santaAdminToken")||""; async function rpc(method,args=[],retry=true){for(let i=0;;i++){try{const headers={"Content-Type":"application/json","apikey":SANTA_KEY};if(ADMIN_PAGE&&adminToken)headers.Authorization="Bearer "+adminToken; const r=await fetch(SANTA_URL+"/functions/v1/santa-api",{method:"POST",headers,body:JSON.stringify({method,args}),cache:"no-store"});const j=await r.json();if(!r.ok||j.error)throw Object.assign(new Error(j.error||"Koneksi belum berhasil."),{status:r.status});return j.data}catch(e){if(!retry||i>=3||!([429,502,503,504].includes(e.status)||e instanceof TypeError))throw e;await wait((2**i+Math.random())*750)}}} </script>';
