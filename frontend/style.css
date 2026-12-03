@@ -41,3 +41,18 @@
 .secret-warning{display:flex;align-items:flex-start;text-align:left;gap:10px;margin:15px 0 10px;padding:13px 12px;background:#fff0d6;border:1px solid #d9af68;border-radius:13px;color:#805320}.secret-warning svg{width:25px;height:25px;flex:none;margin-top:2px;color:#a52d3c}.secret-warning strong{display:block;font-size:14px;color:#a52d3c;margin-bottom:5px}.secret-warning p{font-size:12px;margin:0;line-height:1.55}.secret-help{border-top:1px dashed #ddc4a3;padding:13px 0;margin-top:12px;display:grid;gap:5px;color:#806d60;font-size:12px;line-height:1.5}.secret-help a{color:#244b3e;font-size:13px;text-decoration:underline;text-underline-offset:3px}.secret-help a:focus-visible{outline:2px solid #a52d3c;outline-offset:3px}.phone .secret-warning+.event-date{margin:12px 0 8px}
 
 .scratch .under{display:flex;align-items:center;justify-content:center;text-align:center;padding:16px 20px;background:radial-gradient(ellipse at center,#fffaf0,#f4dfb5)}.scratch-name{display:block;width:100%;max-width:100%;font:700 clamp(17px,5.4vw,26px)/1.25 "Playfair Display",Georgia,serif;color:#7e2736;overflow-wrap:anywhere;text-wrap:balance;user-select:none;-webkit-user-select:none}.scratch canvas{touch-action:none;user-select:none;-webkit-user-select:none}
+
+/* Reopened card: independent decorative art, no negative margins or overlap. */
+.phone.opened-phone{padding:clamp(36px,6vw,48px) clamp(20px,5vw,34px) 24px;min-height:0}
+.opened-phone .content{display:flex;flex-direction:column;align-items:center;min-width:0;gap:0}
+.opened-phone .opened-gift{display:block;width:88px;height:78px;flex:none;margin:0 auto 18px;position:static;pointer-events:none}
+.opened-phone .eyebrow{line-height:1.5;max-width:100%;margin:0 0 10px;letter-spacing:1.6px;overflow-wrap:anywhere}
+.opened-phone .headline{margin:0 0 15px;line-height:1.12;max-width:100%;font-size:clamp(30px,8vw,43px)}
+.opened-phone .desc{margin:0 auto 20px;max-width:100%;line-height:1.65;overflow-wrap:anywhere}
+.opened-phone .secret-help{width:100%;margin:0 auto 12px;padding:16px 0 8px;gap:7px;overflow-wrap:anywhere}
+.opened-phone .secret-help a{display:inline-block;margin:auto;max-width:100%;padding:3px 0;line-height:1.6}
+.opened-phone .btn{margin:8px 0 0;min-height:44px}
+.opened-phone .bottomart{display:none}
+.opened-phone .steps{margin:22px auto 4px}
+.opened-phone .error:not([hidden]){width:100%;margin:12px 0 0}
+@media(max-width:360px){.opened-phone .opened-gift{width:76px;height:68px;margin-bottom:15px}.opened-phone .eyebrow{font-size:9px;letter-spacing:1.2px}}
