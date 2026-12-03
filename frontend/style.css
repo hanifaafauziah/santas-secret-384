@@ -90,3 +90,62 @@
 .member-list{border:1px solid #e6d2bc;border-radius:12px;padding:12px;margin:12px 0;background:#fffaf2;max-height:360px;overflow:auto}.member-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:#244b3e;padding-bottom:8px}.member-heading span{font-size:11px;color:#806d60}.member-row{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid #eadccc;padding:10px 0}.member-row>div{min-width:0;display:grid;gap:4px;overflow-wrap:anywhere}.member-row strong{font-size:13px;color:#244b3e}.member-row span{font-size:11px;color:#806d60}.member-empty{margin:4px 0}.member-bulk{margin:12px 0}.member-bulk summary{cursor:pointer;color:#806d60;font-size:12px}.member-bulk textarea{margin-top:6px}.member-remove{flex:none}
 
 .dash-preference{color:#946c2e}
+
+/* UX refinement — preserve the festive identity, prioritize operability. */
+:where(button,a,input,select,textarea,summary):focus-visible{outline:3px solid #805322;outline-offset:3px}
+.greenphone :where(button,a,input,select,summary):focus-visible{outline-color:#f8d89c}
+.btn,.fieldinput,.admin-tabs button,.row-reset,.request-clear,.request-result,.password-toggle{min-height:44px}
+.fieldinput{font-size:16px}
+.small,.dash-filter span,.dash-stat small,.request-result span,.member-row span{font-size:12px;color:#665447}
+.greenphone .small{color:#f5d698}
+.btn:disabled{cursor:not-allowed}
+.dash-stat{font:inherit;text-align:left;color:var(--ink);cursor:pointer;transition:background .15s,border-color .15s}
+.dash-stat:hover{background:#f4f3e8;border-color:#9aaf94}
+.dash-stat .stat-link{color:var(--pine);font-weight:700;margin-top:4px}
+.advanced-filters{padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:#fffaf2;margin:0 0 14px}
+.advanced-filters summary{min-height:44px;display:flex;align-items:center;gap:8px}
+.advanced-filters summary::before{content:"+";font-size:18px}
+.advanced-filters[open] summary::before{content:"−"}
+.advanced-filters .dash-filters{margin-top:6px}
+.password-wrap{position:relative;display:flex;align-items:center;gap:8px}
+.password-wrap input{flex:1;min-width:0}
+.password-toggle{border:1px solid var(--line);background:var(--cream);color:var(--pine);font-weight:700;border-radius:10px;padding:0 12px;cursor:pointer}
+.ux-dialog{width:min(92vw,440px);max-height:90dvh;overflow:auto;border:1px solid #d6bba4;border-radius:22px;padding:24px;background:#fffaf3;color:#342b25;box-shadow:0 18px 60px #0003}
+.ux-dialog::backdrop{background:#20352d88;backdrop-filter:blur(3px)}
+.ux-dialog h2{font:700 25px/1.2 "Playfair Display",Georgia,serif;color:var(--red);margin:0 0 10px}
+.ux-dialog p{font-size:14px;margin:0 0 18px}
+.ux-dialog-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.ux-dialog-actions button{flex:1;margin:0;width:auto}
+.ux-toast{position:fixed;z-index:1001;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);background:#244b3e;color:#fffaf3;border-radius:13px;padding:14px 18px;box-shadow:0 5px 24px #0003;font-weight:700;font-size:13px}
+.ux-toast[hidden]{display:none!important}
+.activity-table table{min-width:680px}.activity-table td{width:auto!important;min-width:0!important;overflow-wrap:anywhere}
+@media(max-width:760px){
+ .phone{min-height:0;padding:36px 20px 20px}
+ .phone .village{height:112px}
+ .phone .bottomart{height:62px;width:100px;margin:10px auto -5px}
+ .admin .dash-filters .fieldinput{font-size:16px}
+ .dash-head .actions{width:100%}
+ .dash-head .actions .btn{flex:1;min-width:95px}
+ .dash-table.people-table,.dash-table.activity-table{overflow:visible;border:0}
+ .people-table table,.activity-table table{min-width:0;display:block;width:100%}
+ .people-table thead,.activity-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .people-table tbody,.activity-table tbody{display:grid;gap:12px}
+ .people-table tr,.activity-table tr{display:grid;gap:0;border:1px solid var(--line);border-radius:12px;background:#fffaf3!important;padding:12px;min-width:0}
+ .people-table td,.activity-table td{display:block;width:100%!important;min-width:0!important;white-space:normal;overflow-wrap:anywhere;padding:9px 3px;border-bottom:1px solid var(--line)!important}
+ .people-table td:last-child,.activity-table td:last-child{border:0!important}
+ .people-table td::before,.activity-table td::before{display:block;color:#665447;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px}
+ .people-table td:nth-child(1)::before{content:"No. urut"}
+ .people-table td:nth-child(2)::before{content:"Pemberi kado"}
+ .people-table td:nth-child(3)::before{content:"Penerima kado"}
+ .people-table td:nth-child(4)::before{content:"Konfirmasi"}
+ .people-table td:nth-child(5)::before{content:"Scratch"}
+ .people-table td:nth-child(6)::before{content:"Aksi"}
+ .activity-table td:nth-child(1)::before{content:"Tanggal & jam (WIB)"}
+ .activity-table td:nth-child(2)::before{content:"Email admin"}
+ .activity-table td:nth-child(3)::before{content:"Aksi"}
+ .activity-table td:nth-child(4)::before{content:"Detail"}
+ .people-table td[colspan]::before,.activity-table td[colspan]::before{content:none}
+ .people-table .row-reset{width:100%}
+ .admin-tabs button{min-width:90px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
