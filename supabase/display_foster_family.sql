@@ -1,0 +1,3 @@
+create or replace function public.santa_v2_profile(p public.santa_v2_people) returns jsonb language sql stable security invoker set search_path='' as $$ select jsonb_build_object('nosis',p.nosis,'name',p.name,'company',p.company,'group',p.group_name,'element',p.element_name,'class',p.class_name,'fosterFamily',p.foster_family) $$;
+revoke execute on function public.santa_v2_profile(public.santa_v2_people) from public,anon,authenticated;
+grant execute on function public.santa_v2_profile(public.santa_v2_people) to service_role;
