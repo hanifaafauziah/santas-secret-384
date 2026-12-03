@@ -28,7 +28,7 @@ begin
   pg:=case when coalesce(payload->>'page','') ~ '^[0-9]{1,6}$' then greatest(1,(payload->>'page')::int) else 1 end;
   select count(*) into total from public.santa_v2_admin_activity h where (filter_action='' or h.action=filter_action) and (q='' or strpos(lower(coalesce(h.email,'')||' '||h.action||' '||h.detail::text),q)>0);
   pg:=least(pg,greatest(1,(total+19)/20));
-  return jsonb_build_object('total',total,'page',pg,'rows',(select coalesce(jsonb_agg(to_jsonb(x) order by x.created_at desc,x.id desc),'[]'::jsonb) from (select id,email,action,detail,created_at,source from public.santa_v2_admin_activity h where (filter_action='' or h.action=filter_action) and (q='' or strpos(lower(coalesce(h.email,'')||' '||h.action||' '||h.detail::text),q)>0) order by h.created_at desc,h.id desc limit 20 offset ((pg-1)*20)) x));
+  return jsonb_build_object('total',total,'page',pg,'rows',(select coalesce(jsonb_agg(to_jsonb(x) order by x.created_at desc,x.id desc),'[]'::jsonb) from (select h.id,h.email,h.action,h.detail,h.created_at,h.source from public.santa_v2_admin_activity h where (filter_action='' or h.action=filter_action) and (q='' or strpos(lower(coalesce(h.email,'')||' '||h.action||' '||h.detail::text),q)>0) order by h.created_at desc,h.id desc limit 20 offset ((pg-1)*20)) x));
  elsif action='adminList' then return public.santa_v2_rpc(action,payload,actor);
  elsif action in ('randomize','resetRandomization') then result:=public.santa_v2_redraw(action,payload,actor);
  elsif action in ('resetIndividual','resetProgress') then result:=public.santa_v2_reset(action,payload,actor);
