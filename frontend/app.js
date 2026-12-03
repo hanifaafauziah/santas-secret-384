@@ -8,7 +8,7 @@ const art=(name,cls)=>'<svg class="'+cls+'" aria-hidden="true"><use href="#'+nam
 const fosterFamilyNames=["Meteor","Antares","Bulan","Matahari","Neptunus","Komet","Uranus","Andromeda","Bimasakti","Merkurius","Saturnus","Mars","Aries","Jupiter","Aurora","Venus","Orion","Polaris","Bumi","Galaksi"];
 function familyName(v){if(v==null||v==="")return "—";return fosterFamilyNames[Number(v)-1]??(fosterFamilyNames.includes(v)?v:"—")}
 function displayProfile(p){return p?{...p,fosterFamily:familyName(p.fosterFamily)}:p}
-function displayData(action,d){if(!d)return d;if(action==="adminList"&&Array.isArray(d.rows))return {...d,rows:d.rows.map(x=>({...x,giver:displayProfile(x.giver),recipient:displayProfile(x.recipient)}))};if(d.self||d.recipient)return {...d,self:displayProfile(d.self),recipient:displayProfile(d.recipient)};return d}
+function displayData(action,d){if(!d)return d;if(action==="adminList"&&Array.isArray(d.rows))return {...d,rows:d.rows.map(x=>({...x,giver:displayProfile(x.giver),recipient:displayProfile(x.recipient)}))};if(["lookup","confirm","reveal","given"].includes(action)&&(d.self||d.recipient))return {...d,self:displayProfile(d.self),recipient:displayProfile(d.recipient)};return d}
 const people=Array.from({length:384},(_,i)=>({nosis:String(i+1),name:"Peserta Demo "+String(i+1).padStart(3,"0"),company:["PT Contoh Nusantara","PT Contoh Energi","PT Contoh Digital"][i%3],group:String(i%8+1),element:String(i%4+1),class:"ABCDEFGH"[i%8],fosterFamily:i%20+1}));
 function demoFlags(){try{return JSON.parse(localStorage.getItem("santaV2Demo")||"{}")}catch{return {}}}
 function demoAction(action,payload){
