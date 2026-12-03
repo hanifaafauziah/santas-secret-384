@@ -126,10 +126,42 @@ function dashboard(){const d=adminData,rows=[...d.rows].sort((a,b)=>a.giver.nosi
 
 
 function adjustPanel(rows){
- const options=rows.map(x=>'<option value="'+esc(x.giver.nosis)+'">'+esc(x.giver.nosis+" · "+x.giver.name)+(x.category==="kepompong"?" · Kepompong":"")+(x.revealed?" · Sudah scratch":"")+'</option>').join("");
+ const picker=(id,label)=>'<div class="request-picker"><label class="inputlabel" for="'+id+'Search">'+label+'</label><input id="'+id+'" type="hidden" value=""><input class="fieldinput" type="search" id="'+id+'Search" placeholder="Ketik nomor serdik atau nama" autocomplete="off" aria-controls="'+id+'Results" aria-expanded="false"><div id="'+id+'Results" class="request-results" aria-label="Hasil pencarian peserta" hidden></div><div id="'+id+'Selected" class="request-selected" hidden></div></div>';
  const members=rows.filter(x=>x.category==="kepompong").map(x=>x.giver.nosis).join(", ");
- return '<section class="adjust-panel"><div class="eyebrow">Administrator only</div><h2>Kategori &amp; request penerima kado</h2><p class="small">Atur kategori terlebih dahulu. Perubahan hanya disimpan setelah preview disetujui. Pasangan yang sudah scratch tetap terkunci.</p><div class="adjust-grid"><div class="adjust-card"><h3>1. Kategori Kepompong</h3><p class="small">Peserta Kepompong hanya bertukar kado sesama Kepompong. Peserta lainnya masuk kategori reguler. Masukkan seluruh nomor serdik Kepompong, dipisahkan koma, spasi atau baris baru.</p><label class="inputlabel" for="kepompongList">Daftar nomor serdik Kepompong</label><textarea id="kepompongList" class="fieldinput" placeholder="Contoh: 12, 45, 127">'+esc(members)+'</textarea><p class="small" id="categoryCount">Kepompong: '+rows.filter(x=>x.category==="kepompong").length+' · Reguler: '+rows.filter(x=>x.category!=="kepompong").length+'</p>'+btn("previewCategory","Preview kategori","green")+'</div><div class="adjust-card"><h3>2. Request penerima tertentu</h3><p class="small">Pilih siapa yang ingin memberi kado dan siapa penerima pilihannya. Request hanya berlaku jika kategori sama dan aturan pencocokan terpenuhi.</p><label class="inputlabel" for="requestGiver">Pemberi kado</label><select class="fieldinput" id="requestGiver"><option value="">Pilih pemberi</option>'+options+'</select><label class="inputlabel" for="requestRecipient">Penerima yang diminta</label><select class="fieldinput" id="requestRecipient"><option value="">Pilih penerima</option>'+options+'</select>'+btn("previewRequest","Preview request","green")+'</div></div><div id="adjustPreview" hidden class="adjust-preview"><h3>Preview perubahan</h3><p id="adjustSummary" class="small"></p><div id="adjustChanges" class="adjust-changes"></div><label class="inputlabel" for="adjustConfirm">Ketik SIMPAN untuk menyetujui perubahan</label><input class="fieldinput" id="adjustConfirm" placeholder="SIMPAN" autocomplete="off"><div class="actions">'+btn("applyAdjust","Simpan perubahan","green")+btn("cancelAdjust","Batal","secondary")+'</div></div><p id="adjustMessage" role="status" class="adjust-message" hidden></p></section>';
+ return '<section class="adjust-panel"><div class="eyebrow">Administrator only</div><h2>Kategori &amp; request penerima kado</h2><p class="small">Atur kategori terlebih dahulu. Perubahan hanya disimpan setelah preview disetujui. Pasangan yang sudah scratch tetap terkunci.</p><div class="adjust-grid"><div class="adjust-card"><h3>1. Kategori Kepompong</h3><p class="small">Peserta Kepompong hanya bertukar kado sesama Kepompong. Peserta lainnya masuk kategori reguler. Masukkan seluruh nomor serdik Kepompong, dipisahkan koma, spasi atau baris baru.</p><label class="inputlabel" for="kepompongList">Daftar nomor serdik Kepompong</label><textarea id="kepompongList" class="fieldinput" placeholder="Contoh: 12, 45, 127">'+esc(members)+'</textarea><p class="small" id="categoryCount">Kepompong: '+rows.filter(x=>x.category==="kepompong").length+' · Reguler: '+rows.filter(x=>x.category!=="kepompong").length+'</p>'+btn("previewCategory","Preview kategori","green")+'</div><div class="adjust-card"><h3>2. Request penerima tertentu</h3><p class="small">Pilih siapa yang ingin memberi kado dan siapa penerima pilihannya. Request hanya berlaku jika kategori sama dan aturan pencocokan terpenuhi.</p>'+picker("requestGiver","Pemberi kado")+picker("requestRecipient","Penerima yang diminta")+''+btn("previewRequest","Preview request","green")+'</div></div><div id="adjustPreview" hidden class="adjust-preview"><h3>Preview perubahan</h3><p id="adjustSummary" class="small"></p><div id="adjustChanges" class="adjust-changes"></div><label class="inputlabel" for="adjustConfirm">Ketik SIMPAN untuk menyetujui perubahan</label><input class="fieldinput" id="adjustConfirm" placeholder="SIMPAN" autocomplete="off"><div class="actions">'+btn("applyAdjust","Simpan perubahan","green")+btn("cancelAdjust","Batal","secondary")+'</div></div><p id="adjustMessage" role="status" class="adjust-message" hidden></p></section>';
 }
+function wireRequestPicker(id,rows,onChange){
+ const search=$("#"+id+"Search"),value=$("#"+id),results=$("#"+id+"Results"),selected=$("#"+id+"Selected");
+ let matches=[],active=-1;
+ const category=x=>x.category==="kepompong"?"Kepompong":"Reguler";
+ const normalized=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+ function close(){results.hidden=true;search.setAttribute("aria-expanded","false");active=-1}
+ function choose(x){
+  value.value=x.giver.nosis;search.value=x.giver.nosis+" · "+x.giver.name;
+  selected.innerHTML='<div><strong>'+esc(x.giver.name)+'</strong><span>Nomor Serdik '+esc(x.giver.nosis)+' · '+esc(category(x))+'</span><span>'+esc(x.giver.company)+' · Kelas '+esc(x.giver.class)+'</span></div><button type="button" class="request-clear" aria-label="Hapus pilihan">Ganti</button>';
+  selected.hidden=false;close();onChange();
+  selected.querySelector("button").onclick=()=>{value.value="";search.value="";selected.hidden=true;onChange();search.focus()};
+ }
+ function render(){
+  const q=normalized(search.value);if(!q||value.value){close();return}
+  const numeric=/^\d+$/.test(q);
+  const rank=x=>numeric?(x.giver.nosis===q?0:x.giver.nosis.startsWith(q)?1:2):normalized(x.giver.name).startsWith(q)?0:1;
+  matches=rows.filter(x=>numeric?x.giver.nosis.includes(q):normalized(x.giver.name).includes(q)||normalized(x.giver.nosis+" · "+x.giver.name).includes(q)).sort((a,b)=>rank(a)-rank(b)||a.giver.nosis.localeCompare(b.giver.nosis,undefined,{numeric:true}));
+  const total=matches.length;matches=matches.slice(0,10);active=-1;
+  results.innerHTML=matches.length?'<p class="request-result-count">'+(total>10?"10 dari "+total+" hasil. Perjelas pencarian.":total+" hasil ditemukan")+'</p>'+matches.map((x,i)=>'<button type="button" class="request-result" data-index="'+i+'"><strong>'+esc(x.giver.nosis+" · "+x.giver.name)+'</strong><span>'+esc(x.giver.company)+' · Kelas '+esc(x.giver.class)+' · '+esc(category(x))+(x.revealed?' · Sudah scratch':'')+'</span></button>').join(""):'<p class="request-result-count">Peserta tidak ditemukan.</p>';
+  results.hidden=false;search.setAttribute("aria-expanded","true");
+  results.querySelectorAll(".request-result").forEach((button,i)=>{button.onclick=()=>choose(matches[i])});
+ }
+ search.oninput=()=>{value.value="";selected.hidden=true;onChange();render()};
+ search.onfocus=()=>{if(!value.value)render()};
+ search.onkeydown=e=>{
+  if(e.key==="Escape"){close();return}
+  if(results.hidden||!matches.length)return;
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();active=e.key==="ArrowDown"?(active+1)%matches.length:(active<=0?matches.length-1:active-1);results.querySelectorAll(".request-result").forEach((b,i)=>b.classList.toggle("is-active",i===active));results.querySelectorAll(".request-result")[active]?.scrollIntoView({block:"nearest"})}
+  else if(e.key==="Enter"){e.preventDefault();choose(matches[active<0?0:active])}
+ };
+}
+
 function wireAdjust(rows,locked){
  const panel=$("#adjustArea"),toggle=$("#showAdjust"),msg=$("#adjustMessage");let pending=null;
  const setMessage=(s,err=false)=>{const el=$("#adjustMessage");el.hidden=false;el.textContent=s;el.classList.toggle("is-error",err)};
@@ -139,7 +171,9 @@ function wireAdjust(rows,locked){
  const updateCount=()=>{$("#categoryCount").textContent="Kepompong: "+members().length+" · Reguler: "+Math.max(0,rows.length-members().length)};
  toggle.setAttribute("aria-expanded","false");
  toggle.onclick=()=>{panel.hidden=!panel.hidden;toggle.setAttribute("aria-expanded",String(!panel.hidden));if(!panel.hidden)panel.scrollIntoView({block:"nearest"})};
- for(const id of ["kepompongList","requestGiver","requestRecipient"]){$("#"+id)[id==="kepompongList"?"oninput":"onchange"]=()=>{reset();msg.hidden=true;updateCount()}}
+ $("#kepompongList").oninput=()=>{reset();msg.hidden=true;updateCount()};
+ const selectionChanged=()=>{reset();msg.hidden=true};
+ wireRequestPicker("requestGiver",rows,selectionChanged);wireRequestPicker("requestRecipient",rows,selectionChanged);
  const preview=(kind,payload)=>task(async()=>{reset();msg.hidden=true;try{
  if(demo)throw Error("Fitur perubahan hanya tersedia pada dashboard asli.");
  if(!locked)throw Error("Randomisasi belum tersedia.");
