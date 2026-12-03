@@ -89,7 +89,69 @@ function scratch(){shell(3,"greenphone",'<div class="eyebrow">Your gift recipien
 
 }
 function helpCard(){return '<div class="secret-help"><span>Butuh bantuan atau lupa penerima kadomu?</span><a href="https://wa.me/6282152083489" target="_blank" rel="noopener noreferrer"><b>Hani</b> · 0821 5208 3489</a></div>'}
-function saveSecretCard(p){const canvas=document.createElement("canvas");canvas.width=1080;canvas.height=1440;const ctx=canvas.getContext("2d");if(!ctx)return;ctx.fillStyle="#fff5ea";ctx.fillRect(0,0,1080,1440);ctx.strokeStyle="#d9ad66";ctx.lineWidth=4;ctx.strokeRect(30,30,1020,1380);ctx.fillStyle="#244b3e";ctx.fillRect(64,64,952,200);ctx.textAlign="center";ctx.fillStyle="#fff5ea";ctx.font="700 64px Georgia";ctx.fillText("Santa’s Secret",540,155);ctx.font="30px Arial";ctx.fillText("YOUR GIFT RECIPIENT",540,214);const wrapped=(text,y,size,color,max=900)=>{ctx.fillStyle=color;ctx.font="700 "+size+"px Arial";let line="",lines=[];for(const word of String(text||"—").split(/\s+/)){let next=line?line+" "+word:word;if(ctx.measureText(next).width>max&&line){lines.push(line);line=word}else line=next}if(line)lines.push(line);for(const l of lines){ctx.fillText(l,540,y,max);y+=size*1.35}return y};let y=350;ctx.fillStyle="#a52d3c";ctx.font="32px Arial";ctx.fillText("NOMOR SERDIK",540,y);y=wrapped(p.nosis,y+76,68,"#a52d3c")+35;y=wrapped(p.name,y+10,48,"#244b3e")+15;for(const [label,val] of [["ASAL PERUSAHAAN",p.company],["GRUP",p.group],["ELEMEN",p.element],["KELAS",p.class]]){ctx.strokeStyle="#dfc9aa";ctx.beginPath();ctx.moveTo(115,y);ctx.lineTo(965,y);ctx.stroke();ctx.fillStyle="#806d60";ctx.font="26px Arial";ctx.fillText(label,540,y+38);y=wrapped(val,y+86,34,"#244b3e")+22}ctx.fillStyle="#a52d3c";ctx.font="28px Arial";ctx.fillText("Rahasiakan hasil undian sampai Hari H.",540,1360,900);canvas.toBlob(blob=>{if(!blob)return;const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="santa-secret-card.png";a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)},"image/png")}
+function saveSecretCard(p){
+ const canvas=document.createElement("canvas");canvas.width=1080;canvas.height=1440;
+ const ctx=canvas.getContext("2d");if(!ctx)return;
+ const C={cream:"#fff5e5",paper:"#fffcf4",red:"#a52d3c",dark:"#762536",green:"#244b3e",light:"#e6eddd",gold:"#d6a65b",line:"#e5cba7",pink:"#f5dcd6",muted:"#826d59"};
+ const rect=(x,y,w,h,r,fill,stroke,line=2)=>{ctx.beginPath();ctx.roundRect(x,y,w,h,r);if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=line;ctx.stroke()}};
+ const circle=(x,y,r,fill)=>{ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=fill;ctx.fill()};
+ const line=(x1,y1,x2,y2,color,w=2)=>{ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.strokeStyle=color;ctx.lineWidth=w;ctx.lineCap="round";ctx.stroke()};
+ const text=(s,x,y,size,color,font="Arial",weight="700",align="center")=>{ctx.font=weight+" "+size+"px "+font;ctx.fillStyle=color;ctx.textAlign=align;ctx.textBaseline="middle";ctx.fillText(String(s??"—"),x,y)};
+ function star(x,y,r,color){ctx.save();ctx.translate(x,y);ctx.beginPath();for(let i=0;i<8;i++){const a=-Math.PI/2+i*Math.PI/4,z=i%2?r*.22:r;const xx=Math.cos(a)*z,yy=Math.sin(a)*z;i?ctx.lineTo(xx,yy):ctx.moveTo(xx,yy)}ctx.closePath();ctx.fillStyle=color;ctx.fill();ctx.restore()}
+ function leaf(x,y,a,scale=1){ctx.save();ctx.translate(x,y);ctx.rotate(a);ctx.scale(scale,scale);ctx.beginPath();ctx.moveTo(0,0);ctx.quadraticCurveTo(-24,-9,-9,-52);ctx.quadraticCurveTo(21,-38,0,0);ctx.fillStyle="#426b52";ctx.fill();ctx.restore()}
+ function holly(x,y,angle=0,s=1){ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.scale(s,s);leaf(0,0,-.8,1.2);leaf(0,0,.15,1.1);leaf(0,0,1.15,1.1);circle(-10,1,8,C.red);circle(8,3,8,"#b94c4e");circle(0,-11,8,C.red);circle(-12,-1,2,"#f6c7ae");ctx.restore()}
+ function bow(x,y,s,color){ctx.save();ctx.translate(x,y);ctx.scale(s,s);ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(0,0);ctx.bezierCurveTo(-49,-53,-76,-35,-58,-9);ctx.bezierCurveTo(-45,12,-18,8,0,0);ctx.bezierCurveTo(49,-53,76,-35,58,-9);ctx.bezierCurveTo(45,12,18,8,0,0);ctx.fill();ctx.beginPath();ctx.moveTo(-8,2);ctx.lineTo(-34,42);ctx.lineTo(-18,37);ctx.lineTo(-5,49);ctx.lineTo(7,5);ctx.lineTo(24,43);ctx.lineTo(34,33);ctx.lineTo(48,38);ctx.lineTo(10,0);ctx.fill();rect(-10,-9,20,19,5,color);ctx.restore()}
+ function gift(x,y,w,h,base,ribbon,angle=0){ctx.save();ctx.translate(x,y);ctx.rotate(angle);rect(-w/2,-h/2,w,h,10,base,C.dark,1.5);rect(-w*.55,-h*.54,w*1.1,h*.21,7,base,C.dark,1.5);rect(-w*.095,-h*.54,w*.19,h*1.04,2,ribbon);bow(0,-h*.59,w/170,ribbon);star(-w*.29,h*.10,9,"#fff5d9");star(w*.30,h*.24,7,"#fff5d9");ctx.restore()}
+ function fit(value,cx,top,w,h,maxSize,minSize,color,font="Arial",weight="700"){
+   const s=String(value??"—").trim()||"—";let size=maxSize,lines=[];
+   function wrap(){const output=[];let buf="";for(const word of s.split(/\s+/)){const test=buf?buf+" "+word:word;if(ctx.measureText(test).width<=w){buf=test;continue}if(buf){output.push(buf);buf=""}if(ctx.measureText(word).width<=w){buf=word;continue}for(const ch of word){if(buf&&ctx.measureText(buf+ch).width>w){output.push(buf);buf=""}buf+=ch}}if(buf)output.push(buf);return output}
+   while(size>=minSize){ctx.font=weight+" "+size+"px "+font;lines=wrap();if(lines.length*size*1.2<=h)break;size--}
+   // Compress only if exceptionally long master data exceeds the ordinary slot.
+   size=Math.max(12,Math.min(size,h/(Math.max(1,lines.length)*1.2)));ctx.font=weight+" "+size+"px "+font;lines=wrap();
+   const step=Math.min(size*1.2,h/Math.max(1,lines.length));ctx.fillStyle=color;ctx.textAlign="center";ctx.textBaseline="middle";let y=top+(h-lines.length*step)/2+step/2;
+   for(const l of lines){ctx.fillText(l,cx,y,w);y+=step}
+ }
+ // Warm wrapping-paper border, snow and gold sparkles.
+ ctx.fillStyle=C.cream;ctx.fillRect(0,0,1080,1440);
+ for(let x=28;x<1080;x+=49)for(let y=28;y<1440;y+=49){if(x<85||x>995||y<85||y>1355)circle(x,y,3.1,C.line)}
+ rect(42,42,996,1356,48,C.green,C.gold,3);
+ rect(60,60,960,1320,40,C.paper,C.gold,3);
+ // Rounded Christmas-green illustrated masthead.
+ ctx.save();ctx.beginPath();ctx.roundRect(60,60,960,1320,40);ctx.clip();
+ ctx.fillStyle=C.green;ctx.fillRect(60,60,960,365);
+ for(let i=0;i<32;i++){const x=75+(i*137)%925,y=72+(i*79)%337;circle(x,y,2.5,i%2?"#9bb09a":"#d6a65b")}
+ for(const [x,y,r] of [[116,115,16],[219,165,10],[906,122,13],[963,214,11],[308,94,9],[760,90,9],[118,313,10],[930,320,15]])star(x,y,r,"#f4d8a5");
+ holly(118,120,-.8,.9);holly(955,119,.8,.9);
+ gift(155,316,98,92,"#e8ba80",C.red,-.13);gift(921,314,100,95,"#f3e3bd","#b9474a",.13);
+ text("A LITTLE GIFT, A NEW CONNECTION",540,108,23,"#f6dca8","Arial","600");
+ text("Santa’s Secret",540,197,76,"#fff5e5","Georgia","700");
+ text("You’ve got a little secret!",540,271,33,"#fff5e5","Georgia","italic");
+ // scalloped transition: ornamental snow at lower edge
+ ctx.fillStyle=C.paper;ctx.fillRect(60,397,960,36);for(let x=60;x<=1020;x+=48)circle(x,397,24,C.paper);ctx.restore();
+ rect(320,365,440,66,33,C.red,"#f5d6a1",3);
+ text("YOUR GIFT RECIPIENT",540,398,25,"#fff9eb","Arial","700");
+ // Personal gift tag, dominant recipient name with automatic text fitting.
+ rect(114,458,852,355,28,"#f6e9d5",null);rect(104,446,872,355,28,C.paper,C.line,3);
+ bow(540,462,.53,C.red);
+ text("NOMOR SERDIK",540,516,25,C.muted,"Arial","700");
+ rect(396,545,288,73,36,C.pink);
+ fit(p.nosis,540,550,260,60,47,23,C.red,"Arial");
+ fit(p.name,540,639,754,126,62,24,C.green,"Georgia");
+ star(151,505,14,C.gold);star(927,505,14,C.gold);
+ // Company, then three equal tiles for compact profile information.
+ rect(104,826,872,178,24,"#f4ead9",C.line,2);
+ text("ASAL PERUSAHAAN",540,866,23,C.muted,"Arial","700");
+ fit(p.company,540,898,778,84,39,20,C.green,"Arial");
+ const fields=[["GRUP",p.group],["ELEMEN",p.element],["KELAS",p.class]];
+ fields.forEach(([label,val],i)=>{const x=104+i*296;rect(x,1022,280,140,22,i===1?C.pink:C.light,i===1?"#e5b6b1":"#c6d3bd",2);text(label,x+140,1058,21,C.muted,"Arial","700");fit(val,x+140,1081,236,65,45,20,i===1?C.red:C.green)});
+ // A private keepsake, without date or extra personal data.
+ line(135,1198,395,1198,C.line,2);line(685,1198,945,1198,C.line,2);star(540,1198,15,C.gold);
+ holly(150,1298,-.4,.8);holly(932,1298,.4,.8);
+ text("Keep it a secret!",540,1244,40,C.red,"Georgia","italic");
+ text("Rahasiakan hasil undian sampai Hari H, ya.",540,1298,25,C.green,"Arial","600");
+ text("A little surprise is on its way.",540,1343,23,C.muted,"Georgia","italic");
+ canvas.toBlob(blob=>{if(!blob){error(Error("Kartu belum berhasil diunduh. Coba lagi atau gunakan screenshot."));return}const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="my-little-secret-"+String(p.nosis).replace(/[^0-9]/g,"")+".png";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)},"image/png");
+}
 function celebrateSecret(){if(window.matchMedia("(prefers-reduced-motion: reduce)").matches)return;const host=document.createElement("div");host.className="secret-confetti";host.setAttribute("aria-hidden","true");for(let i=0;i<20;i++){const bit=document.createElement("i");bit.style.setProperty("--left",Math.random()*100+"%");bit.style.setProperty("--delay",Math.random()*.5+"s");bit.style.setProperty("--spin",(Math.random()*480-240)+"deg");host.append(bit)}$(".phone")?.append(host);setTimeout(()=>host.remove(),2300)}
 function recipient(){if(!current?.recipient){alreadyOpened();return}shell(4,"",'<div class="eyebrow">Your gift recipient</div><h1 class="headline">You’re Giving<br>a Gift to...</h1>'+art("bow","bow")+profile(current.recipient)+'<div class="secret-warning"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="15" rx="3"/><path d="m8 6 2-3h4l2 3"/><circle cx="12" cy="13.5" r="3.5"/></svg><div><strong>Jangan lupa screenshot!</strong><p>Hasil undian ini hanya ditampilkan sekali. Simpan screenshot atau unduh kartu sebelum menutup atau me-refresh halaman, ya. Rahasiakan hasilnya sampai Hari H.</p></div></div>'+helpCard()+btn("saveCard","Unduh kartu rahasia","green")+btn("exit","Saya sudah menyimpan hasil","secondary"));$("#saveCard").onclick=()=>saveSecretCard(current.recipient);celebrateSecret();$("#exit").onclick=()=>{if(window.confirm("Sudah screenshot? Setelah keluar, nama penerima tidak bisa ditampilkan kembali."))login()}}
 function alreadyOpened(){shell(4,"opened-phone",art("gift","opened-gift")+'<div class="eyebrow">Your little secret is safe</div><h1 class="headline">Kartu sudah<br>dibuka!</h1><p class="desc">Hasil undian hanya ditampilkan satu kali saat kamu membuka scratch card. Cek kembali screenshot yang sudah kamu simpan, ya.</p>'+helpCard()+btn("exit","Kembali ke awal","secondary"));$("#exit").onclick=login}
