@@ -233,7 +233,7 @@ function setupAdminTabs(rows,d){
 function adjustPanel(rows){
  const picker=(id,label)=>'<div class="request-picker"><label class="inputlabel" for="'+id+'Search">'+label+'</label><input id="'+id+'" type="hidden" value=""><input class="fieldinput" type="search" id="'+id+'Search" placeholder="Ketik nomor serdik atau nama" autocomplete="off" aria-controls="'+id+'Results" aria-expanded="false"><div id="'+id+'Results" class="request-results" aria-label="Hasil pencarian peserta" hidden></div><div id="'+id+'Selected" class="request-selected" hidden></div></div>';
  const members=rows.filter(x=>x.category==="kepompong").map(x=>x.giver.nosis).join(", ");
- return '<section class="adjust-panel"><div class="eyebrow">Administrator only</div><h2>Kategori &amp; request penerima kado</h2><p class="small">Atur kategori terlebih dahulu. Perubahan hanya disimpan setelah preview disetujui. Pasangan yang sudah scratch tetap terkunci.</p><div class="adjust-grid"><div class="adjust-card"><h3>1. Kategori Kepompong</h3><p class="small">Peserta Kepompong hanya bertukar kado sesama Kepompong. Peserta lainnya masuk kategori reguler. Cari nama atau nomor serdik, lalu klik peserta untuk menambahkan ke daftar Kepompong.</p>'+picker("categoryMember","Cari dan tambahkan anggota Kepompong")+'<div class="member-list" id="categoryMembers" aria-label="Anggota Kepompong"></div><details class="member-bulk"><summary>Masukkan beberapa nomor serdik sekaligus</summary><label class="inputlabel" for="kepompongList">Daftar nomor serdik (pisahkan koma, spasi, atau baris baru)</label><textarea id="kepompongList" class="fieldinput" placeholder="Contoh: 12, 45, 127">'+esc(members)+'</textarea></details><p class="small" id="categoryCount">Kepompong: '+rows.filter(x=>x.category==="kepompong").length+' · Reguler: '+rows.filter(x=>x.category!=="kepompong").length+'</p>'+btn("previewCategory","Preview kategori","green")+'</div><div class="adjust-card"><h3>2. Request penerima tertentu</h3><p class="small">Pilih siapa yang ingin memberi kado dan siapa penerima pilihannya. Request hanya berlaku jika kategori sama dan aturan pencocokan terpenuhi.</p>'+picker("requestGiver","Pemberi kado")+picker("requestRecipient","Penerima yang diminta")+''+btn("previewRequest","Preview request","green")+'</div></div><div id="adjustPreview" hidden class="adjust-preview"><h3>Preview perubahan</h3><p id="adjustSummary" class="small"></p><div id="adjustChanges" class="adjust-changes"></div><label class="inputlabel" for="adjustConfirm">Ketik SIMPAN untuk menyetujui perubahan</label><input class="fieldinput" id="adjustConfirm" placeholder="SIMPAN" autocomplete="off"><div class="actions">'+btn("applyAdjust","Simpan perubahan","green")+btn("cancelAdjust","Batal","secondary")+'</div></div><p id="adjustMessage" role="status" class="adjust-message" hidden></p></section>';
+ return '<section class="adjust-panel"><div class="eyebrow">Administrator only</div><h2>Kategori &amp; request penerima kado</h2><p class="small">Kategori disimpan langsung setelah validasi sistem. Request penerima tetap menggunakan preview. Pasangan yang sudah scratch tetap terkunci.</p><div class="adjust-grid"><div class="adjust-card"><h3>1. Kategori Kepompong</h3><p class="small">Peserta Kepompong hanya bertukar kado sesama Kepompong. Peserta lainnya masuk kategori reguler. Cari nama atau nomor serdik, klik peserta, lalu klik Simpan Kategori. Peserta yang dikeluarkan dari daftar akan kembali menjadi Reguler. Sistem menyesuaikan pasangan yang terdampak secara otomatis.</p>'+picker("categoryMember","Cari dan tambahkan anggota Kepompong")+'<div class="member-list" id="categoryMembers" aria-label="Anggota Kepompong"></div><details class="member-bulk"><summary>Masukkan beberapa nomor serdik sekaligus</summary><label class="inputlabel" for="kepompongList">Daftar nomor serdik (pisahkan koma, spasi, atau baris baru)</label><textarea id="kepompongList" class="fieldinput" placeholder="Contoh: 12, 45, 127">'+esc(members)+'</textarea></details><p class="small" id="categoryCount">Kepompong: '+rows.filter(x=>x.category==="kepompong").length+' · Reguler: '+rows.filter(x=>x.category!=="kepompong").length+'</p>'+btn("previewCategory","Simpan Kategori","green")+'</div><div class="adjust-card"><h3>2. Request penerima tertentu</h3><p class="small">Pilih siapa yang ingin memberi kado dan siapa penerima pilihannya. Request hanya berlaku jika kategori sama dan aturan pencocokan terpenuhi.</p>'+picker("requestGiver","Pemberi kado")+picker("requestRecipient","Penerima yang diminta")+''+btn("previewRequest","Preview request","green")+'</div></div><div id="adjustPreview" hidden class="adjust-preview"><h3>Preview perubahan</h3><p id="adjustSummary" class="small"></p><div id="adjustChanges" class="adjust-changes"></div><label class="inputlabel" for="adjustConfirm">Ketik SIMPAN untuk menyetujui perubahan</label><input class="fieldinput" id="adjustConfirm" placeholder="SIMPAN" autocomplete="off"><div class="actions">'+btn("applyAdjust","Simpan perubahan","green")+btn("cancelAdjust","Batal","secondary")+'</div></div><p id="adjustMessage" role="status" class="adjust-message" hidden></p></section>';
 }
 function wireRequestPicker(id,rows,onChange,onPick=null){
  const search=$("#"+id+"Search"),value=$("#"+id),results=$("#"+id+"Results"),selected=$("#"+id+"Selected");
@@ -274,7 +274,9 @@ function wireAdjust(rows,locked){
  const reset=()=>{pending=null;$("#adjustPreview").hidden=true;$("#adjustConfirm").value="";$("#adjustChanges").innerHTML=""};
  const label=n=>{const x=rows.find(r=>r.giver.nosis===n);return x?x.giver.nosis+" · "+x.giver.name:n};
  const members=()=>[...new Set($("#kepompongList").value.trim().split(/[\s,;]+/).filter(Boolean))];
- const updateCount=()=>{$("#categoryCount").textContent="Kepompong: "+members().length+" · Reguler: "+Math.max(0,rows.length-members().length)};
+ const savedMembers=rows.filter(x=>x.category==="kepompong").map(x=>x.giver.nosis).sort();
+ const hasCategoryChanges=()=>JSON.stringify([...members()].sort())!==JSON.stringify(savedMembers);
+ const updateCount=()=>{$("#categoryCount").textContent="Kepompong: "+members().length+" · Reguler: "+Math.max(0,rows.length-members().length)+(hasCategoryChanges()?" · Perubahan belum disimpan":" · Tersimpan")};
  toggle.setAttribute("aria-expanded","false");
  toggle.onclick=()=>{panel.hidden=!panel.hidden;toggle.setAttribute("aria-expanded",String(!panel.hidden));if(!panel.hidden)panel.scrollIntoView({block:"nearest"})};
  function renderMembers(){
@@ -304,7 +306,28 @@ function wireAdjust(rows,locked){
  $("#adjustChanges").innerHTML=(changed||categories)?changed+categories:'<p class="small">Tidak ada perubahan pasangan atau kategori. Request dapat tetap dicatat.</p>';
  $("#adjustPreview").hidden=false;$("#adjustPreview").scrollIntoView({block:"nearest"});
  }catch(e){setMessage(publicError(e.message||String(e)),true)}});
- $("#previewCategory").onclick=()=>preview("category",{members:members()});
+ $("#previewCategory").onclick=()=>task(async()=>{
+ reset();msg.hidden=true;
+ try{
+  if(demo)throw Error("Fitur perubahan hanya tersedia pada dashboard asli.");
+  if(!locked)throw Error("Randomisasi belum tersedia.");
+  if(!hasCategoryChanges()){setMessage("Kategori sudah sesuai. Tidak ada perubahan untuk disimpan.");return}
+  const ids=members();
+  if(ids.length===1||rows.length-ids.length===1)throw Error("Kategori tidak boleh hanya berisi satu peserta. Tambahkan anggota lain sebelum menyimpan.");
+  if(ids.some(n=>!rows.some(x=>x.giver.nosis===n)))throw Error("Ada nomor serdik yang tidak ditemukan. Periksa daftar anggota.");
+  const latest=await api("adminList");
+  if(!Array.isArray(latest?.rows))throw Error("Data kategori belum berhasil diperiksa.");
+  const latestMembers=latest.rows.filter(x=>x.category==="kepompong").map(x=>x.giver.nosis).sort();
+  if(JSON.stringify(latestMembers)!==JSON.stringify(savedMembers))throw Error("Kategori telah diperbarui oleh admin lain. Refresh dashboard sebelum menyimpan.");
+  const payload={members:ids};
+  const checked=await api("categoryPreview",payload);
+  if(!checked?.signature||!Array.isArray(checked.category_changes))throw Error("Validasi kategori belum berhasil.");
+  const data=await api("categoryApply",{...payload,signature:checked.signature});
+  if(!data?.applied)throw Error("Kategori belum berhasil disimpan.");
+  const notice="Kategori berhasil disimpan! "+data.kepompong+" peserta Kepompong · "+data.reguler+" peserta Reguler. "+data.affected+" pasangan disesuaikan.";
+  await loadAdmin();selectAdminTab("category");const status=$("#adjustMessage");status.hidden=false;status.textContent=notice;status.scrollIntoView({block:"nearest"});
+ }catch(e){setMessage(publicError(e.message||String(e)),true);$("#adjustMessage").scrollIntoView({block:"nearest"})}
+ });
  $("#previewRequest").onclick=()=>{const giver=$("#requestGiver").value,recipient=$("#requestRecipient").value;if(!giver||!recipient||giver===recipient){setMessage("Pilih pemberi dan penerima yang berbeda.",true);return}preview("request",{giver,recipient})};
  $("#cancelAdjust").onclick=()=>{reset();msg.hidden=true};
  $("#applyAdjust").onclick=()=>task(async()=>{if(!pending||$("#adjustConfirm").value.trim()!=="SIMPAN"){setMessage("Ketik SIMPAN untuk menyetujui preview.",true);return}try{
