@@ -268,3 +268,11 @@
  .validation-arrow{transform:rotate(90deg)}
  .phone .field{grid-template-columns:minmax(0,1fr);text-align:center;gap:3px}
 }
+
+/* The recipient name is the actual reward under the scratch foil. */
+.scratch .under{display:flex;align-items:center;justify-content:center;padding:20px 17px}
+.scratch-name{font-size:clamp(21px,5.9vw,32px);line-height:1.2;max-width:100%;text-wrap:balance;overflow-wrap:anywhere;text-align:center}
+.scratch-status{min-height:2.8em;max-width:100%;margin:5px auto 9px;color:#f5d698!important;text-align:center}
+.greenphone #accessible.green{background:#f5d698;border-color:#f5d698;color:#244b3e;font-weight:800}
+.greenphone #accessible.green:hover{background:#ffe9b6}
+@media(max-width:360px){.scratch-name{font-size:clamp(18px,6vw,24px)}.scratch .under{padding:14px 10px}}
