@@ -1,24 +1,18 @@
-# Santa's Secret 384 — deployment and handover
+# Santa’s Secret 384 deployment and handover
 
-## Deployment
-- GitHub is private; Vercel Hobby project `natal14/santas-secret-384` is linked to this repo.
-- Supabase project ref: `uybwxnknvkwtmesgiret`, Singapore, Free plan. SQL migration and Edge Function have already been applied/deployed.
-- Upload the **unchanged** original ZIP, named `Santas_Secret_384(1).zip` or `Santas_Secret_384.zip`, to the root of the `main` branch. Do not unzip it.
-- Build command: `node build.mjs`. Output: `dist`. The build extracts the original assets, styles, and participant/admin pages and substitutes a REST API adapter for Apps Script. No npm dependencies.
-- Participant path: `/`; admin path: `/admin.html` or `/?view=admin`.
-- Frontend uses only the publishable Supabase API key. No service role key should ever be added to the repository or frontend.
+Vercel serves the static frontend and same-origin participant API. Supabase stores the event roster, assignments, sessions and committee audit. The build uses Node 22, `npm ci` and `npm run build`, with static output in `dist`. Committee access is at `/admin.html`, the dummy demo is at `/demo.html`, and the SSO page is at `/participant.html`. The participant root stays closed.
 
-## Admin enrollment (required before event)
-1. In Supabase Authentication > Users, create or invite the actual committee user. Use a private password or invitation; never publish credentials.
-2. In the project's SQL editor, add the verified user's UUID to public.santa_admins: `insert into public.santa_admins(user_id) values ('ACTUAL_AUTH_USER_UUID');` (replace placeholder). Do not grant admin permission to arbitrary email addresses.
-3. Sign in through /admin.html. Import CSV using the original header `Nomor_Serdik,Nama_Lengkap,Kelas`. Generate codes and share each code privately.
-4. Run a real end-to-end test in an isolated preview with dummy participants before importing real data. Check browser, touch scratch, countdown, claim, exports, and 500-client load.
-5. Event: 2026-12-16 10:00 WIB. The database enforces event timestamp, finalized draw, and admin scratch gate. Never advance the production event time for a test.
+## Configure and verify an isolated preview
 
-## Test results to date
-- PostgreSQL transaction: 384/384 random assignments, zero duplicate / self / unassigned / undistributed.
-- 13 additional transactional workflow checks passed: auth, wrong code, unique and idempotent number, derangement, early reveal denied, unrevealed result hidden, reveal correctness and idempotence, duplicate claim denied, claim persistence, logout invalidation, admin denied.
-- SQL tests rolled back; production contains zero participants, zero admin grants, and zero sessions.
-- Local generated HTML preserved original Assets.html and Styles.html verbatim and passed JavaScript syntax checks. Browser navigation was blocked by the test environment, so no real browser test passed.
-- Edge Function status ACTIVE; real HTTP integration, production Vercel build, admin actual login, and 500-user concurrent load test remain unverified.
-- Check current free-plan limits and ensure Supabase is not paused before the event. Do not publish participant codes in the repo.
+1. In P3MDI Truth, register a dedicated confidential OAuth2/OIDC application. Configure an asymmetric signing key with published JWKS and an exact HTTPS redirect URI ending in `/api/truth-callback`. Use a stable preview hostname and separate preview client and data. Validate S256 PKCE and confirm the provider issuer and issued subject against the verified directory export. Configure application access policy for eligible accounts.
+2. Set the server-side variables from `.env.example` in Vercel. Set `SANTA_ORIGIN` to the canonical HTTPS origin without a path. Set `SANTA_FLOW_SECRET` to 32 random bytes encoded as 64 lowercase hex characters. Set the exact issuer from the dedicated provider, the client credentials, and the preview Supabase URL and service-role key. Scope `SANTA_PARTICIPANTS_ENABLED=true` to the isolated preview so preview tests can use the real route.
+3. Verify the target database has the current V2 roster and settings, the `reveal_retry_hash` and `reveal_retry_until` columns, and the admin activity migration and RPC. Apply `supabase/truth_participants.sql` **before** deploying the updated `santa-v2` Edge Function. The old anonymous V2 lookup, confirm, reveal and given actions are removed from the updated function. Review legacy `santa-api` exposure separately and retire it if unused.
+4. Provision `public.santa_truth_links(issuer, subject, nosis)` via a private operator workflow. Use the dedicated application's verified issuer and subject and match the exact text keys in the Santa roster, including leading zeros. Resolve missing, duplicate and disabled links. Deploy the access mapping privately and require one enabled binding per eligible participant. To revoke access, disable the link and delete sessions for its issuer and subject before re-enabling or remapping it.
+5. Confirm `event_at` is the intended reveal opening time in WIB. The API checks the database clock, finalized draw, release flag and assignment for every reveal. Use a dummy preview schedule for testing. Test two eligible accounts, an unlinked account, cross-account result isolation, an interrupted reveal with a retry, expired sessions, local logout, and rejection of legacy anonymous V2 actions.
+6. Confirm `/admin.html` and the new **Unduh progress Truth** report with a real authorized committee test account. Compare the progress CSV with the roster and confirm it excludes recipients and identity subjects. Check the activity log for report downloads and pairing reads. Test expected concurrent sign-ins and reveals before announcing the link.
+
+## Production launch
+
+Apply the verified migration and Edge Function deployment in the same order as preview. Keep `SANTA_PARTICIPANTS_ENABLED=false` during setup. Reconcile all 384 roster links privately, confirm the intended reveal schedule and production callbacks, and verify committee access. Enable participant traffic only after the operator checks pass. Share `/participant.html` as the participant link. To close access, set the flag back to false and redeploy. Local logout revokes the Santa session and leaves the Truth browser session available for signing in again.
+
+The committee progress CSV contains participant number, name, link status, first successful sign-in, confirmation, scratch and recorded gift status. Opening the card records confirmation and scratch together. Existing gift timestamps are retained and this participant page does not collect new gift delivery confirmations. Existing committee controls and pairing exports remain under Supabase Auth and the Santa admin allowlist. Agree on a closeout date for deleting expired sessions, roster links and locally downloaded CSVs according to event needs.

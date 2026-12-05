@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="id">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Santa’s Secret 384</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/participant.js" defer></script>
+<main id="app">
+  <article class="phone">
+    <div class="content">
+      <h1 class="headline">Santa’s Secret</h1>
+      <p id="status" role="status">Memeriksa akses peserta…</p>
+      <a class="btn green" id="signin" href="/api/participant?action=login" hidden>Masuk dengan P3MDI Truth</a>
+      <section id="account" hidden>
+        <p class="small">Nomor Serdik Anda</p>
+        <p class="num" id="own-number"></p>
+        <button class="btn green" id="reveal" hidden>Buka kartu rahasia</button>
+        <section id="result" class="panel" hidden>
+          <h2>Nomor Serdik penerima</h2>
+          <p class="num" id="recipient-number"></p>
+          <p>Simpan nomor ini dan rahasiakan hasilnya.</p>
+        </section>
+        <button class="btn secondary" id="logout">Keluar dari Santa’s Secret</button>
+      </section>
+    </div>
+  </article>
+</main>
+</html>
