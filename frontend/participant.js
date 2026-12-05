@@ -698,6 +698,7 @@ function showRecipient(recipientData) {
     '</div>' +
     helpCard(target) +
     '<button class="btn green" id="saveCard" type="button">Unduh kartu rahasia</button>' +
+    '<button class="btn secondary" id="backLookup" type="button">Kembali ke pencarian</button>' +
     '<button class="btn secondary" id="logout" type="button">Saya sudah menyimpan hasil &amp; keluar</button>'
   );
   celebrateSecret();
@@ -707,6 +708,15 @@ function showRecipient(recipientData) {
     } catch {
       showError('Kartu belum berhasil dibuat. Coba lagi atau screenshot halaman ini.');
     }
+  };
+  $('#backLookup').onclick = async () => {
+    if (busy) return;
+    const ok = await confirmAction({ title: 'Sudah menyimpan kartu?', description: 'Pastikan hasil telah disimpan. Kartu hanya dapat dibuka sekali, kecuali di-reset oleh panitia.', accept: 'Sudah, kembali' });
+    if (!ok) return;
+    clearRetry(target);
+    target = '';
+    openedNosis = '';
+    showLookup('');
   };
   $('#logout').onclick = () => void performLogout(true);
 }
@@ -727,7 +737,7 @@ function showAlreadyOpened(nosis) {
     '<button class="btn green" id="backLookup" type="button">Kembali ke pencarian</button>' +
     '<button class="btn secondary" id="logout" type="button">Keluar</button>'
   );
-  $('#backLookup').onclick = () => showLookup(nosis);
+  $('#backLookup').onclick = () => showLookup('');
   $('#logout').onclick = () => void performLogout(false);
 }
 
@@ -967,7 +977,7 @@ async function load() {
         }
       }
     }
-    showLookup(openedNosis);
+    showLookup('');
   } catch (err) {
     if (err.status === 401) {
       if (errorParam && messages[errorParam]) {
