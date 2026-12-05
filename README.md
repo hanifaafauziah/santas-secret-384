@@ -60,14 +60,15 @@ Vercel Static Hosting (dist/)          Supabase Auth (Email + Password)
 | `/admin.html` | `frontend/index.html`, `frontend/app.js` | Committee | Authenticated admin dashboard (overview, roster, requests, categories, resets, CSV exports, audit trail). |
 | `/admin.html?demo=1` | `frontend/index.html`, `frontend/app.js` | Demo / QA | In-browser dummy dashboard (384 synthetic participants in `localStorage`) with production mutations disabled. |
 | `/demo.html` | `prototype/index.html` → `dist/demo.html` + `dist/demo.js` | Demo / QA | Isolated 5-step participant UI prototype backed by `mockAPI` (no backend calls; CSP-compliant external script). |
-| `/api/participant` | `api/participant.mjs` | Participant UI | Same-origin endpoint supporting `login`, `me`, `lookup`, `reveal`, and `logout` actions. |
+| `/truth-demo.html` | `frontend/participant.html`, `frontend/participant.js` | Demo / QA | Truth SSO demo flow (`mode=demo`, gated by `SANTA_DEMO_ENABLED=true`) backed by isolated dummy sessions/audit (`supabase/truth_sso_demo.sql`) and `__Host-santa-demo-session`. |
+| `/api/participant` | `api/participant.mjs` | Participant UI | Same-origin endpoint supporting `login`, `me`, `lookup`, `reveal`, and `logout` actions (plus `mode=demo` isolation). |
 | `/api/truth-callback` | `api/truth-callback.mjs` | OIDC Provider | OAuth2/OIDC callback endpoint exchanging the authorization code and opening a participant session. |
 
 ---
 
 ## Participant Flow (P3MDI Truth SSO & One-Time Reveal)
 
-Participant access is gated server-side by `SANTA_PARTICIPANTS_ENABLED=true`. When disabled, `/api/participant` returns HTTP `503` (`{ "error": "closed" }`) and `participant.js` displays an unavailable screen.
+Participant access is gated server-side by `SANTA_PARTICIPANTS_ENABLED=true` (and the isolated Truth SSO demo at `/truth-demo.html` is gated separately by `SANTA_DEMO_ENABLED=true`). When disabled, `/api/participant` returns HTTP `503` (`{ "error": "closed" }`) and `participant.js` displays an unavailable screen.
 
 ### Authentication & Session Lifecycle (`api/participant.mjs`)
 
@@ -78,7 +79,7 @@ Participant access is gated server-side by `SANTA_PARTICIPANTS_ENABLED=true`. Wh
    - Validates the signed flow cookie and completes `oidc.authorizationCodeGrant`.
    - Extracts `sub`, `iss`, `email`, and `email_verified` (falling back to `oidc.fetchUserInfo` if needed).
    - Enforces `email_verified === true` and the exact domain `@p3md.sbm-itb.ac.id`.
-   - Generates a 32-byte hex session token, logs out any prior session cookie, calls `santa_truth_audit_login`, and sets `__Host-santa-session` (`Max-Age=7200`, `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`).
+   - Generates a 32-byte hex session token, logs out any prior session cookie, calls `santa_truth_audit_login` (or `santa_truth_demo_login` in `mode=demo`), and sets `__Host-santa-session` (or `__Host-santa-demo-session` for demo; `Max-Age=7200`, `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`).
 3. **Audited Operations (`me`, `lookup`, `reveal`, `logout`)**:
    - `POST` actions (`lookup`, `reveal`, `logout`) enforce same-origin checks (`req.headers.origin === SANTA_ORIGIN`).
    - `lookup` and `reveal` validate the numeric `X-Serdik` header (`^[0-9]{1,12}$`).
@@ -201,6 +202,7 @@ When selecting mutable pairs, `santa_v2_ranked_match` prefers candidates in rank
 │   ├── personal_v2.sql                # V2 schema (santa_v2_people, santa_v2_settings, santa_v2_rpc)
 │   ├── truth_identity_audit.sql       # Truth OIDC sessions & open audit RPCs (used by api/participant.mjs)
 │   ├── truth_participants.sql         # Truth link table & santa_truth_committee RPC (used by santa-v2)
+│   ├── truth_sso_demo.sql             # Isolated Truth SSO demo sessions & audit RPCs (mode=demo)
 │   └── *.sql                          # Incremental SQL migrations & matching/audit updates
 ├── test/
 │   ├── participant-ui.test.mjs        # Unit/integration tests for participant.html & participant.js
@@ -222,6 +224,7 @@ Copy `.env.example` for local/server configuration (never commit `.env*` files o
 | Variable | Description |
 | :--- | :--- |
 | `SANTA_PARTICIPANTS_ENABLED` | Feature gate for `/api/participant` and `/api/truth-callback`. Keep `false` until roster links and launch checks pass; set `true` to open participant access. |
+| `SANTA_DEMO_ENABLED` | Optional feature gate (`true`/`false`) for the isolated Truth SSO demo route (`/truth-demo.html` / `mode=demo`). |
 | `SANTA_ORIGIN` | Canonical HTTPS origin without a trailing path (e.g., `https://your-santa-host.example`). Used for redirect URI construction and POST `Origin` checks. |
 | `SANTA_FLOW_SECRET` | 32 random bytes encoded as 64 lowercase hex characters (`[a-f0-9]{64}`) for HMAC-signing the short-lived OIDC PKCE flow cookie. |
 | `TRUTH_ISSUER` | Exact HTTPS OIDC issuer URL of the dedicated P3MDI Truth confidential application. |
@@ -258,6 +261,7 @@ npm run build
 - Runs `node --check` on `frontend/app.js`, `frontend/participant.js`, `api/participant.mjs`, and `api/truth-callback.mjs`.
 - Copies `style.css`, `app.js`, `participant.html`, and `participant.js` to `dist/`.
 - Copies `frontend/index.html` to `dist/admin.html` (removing `dist/index.html`).
+- Copies `frontend/participant.html` to `dist/truth-demo.html`.
 - Generates `dist/404.html` for the closed participant root.
 - Extracts the inline script from `prototype/index.html` into `dist/demo.js`, syntax-checks it, and writes `dist/demo.html` so `/demo.html` complies with `script-src 'self'`.
 
