@@ -345,29 +345,48 @@ function wireAdjust(rows,locked){
  async function removeMember(n){
   if(demo||!locked){setMessage("Perubahan hanya tersedia di dashboard asli setelah randomisasi.",true);return}
   if(!savedMembers.includes(n)){setMembers(members().filter(id=>id!==n));return}
-  if(hasCategoryChanges()){setMessage("Simpan atau batalkan perubahan daftar yang masih tertunda terlebih dahulu. Muat ulang dashboard untuk membatalkan draft.",true);return}
+  if(hasCategoryChanges()){setMessage("Simpan atau batalkan draft terlebih dahulu. Refresh dashboard untuk membatalkan draft.",true);return}
   await task(async()=>{
-   reset();msg.hidden=true;
+   let stage="Validasi",submitted=false,saved=false;
+   const notice=(message,isError=false)=>{
+    const el=document.querySelector("#adjustMessage")||document.querySelector("#error");
+    if(el){el.hidden=false;el.textContent=message;el.classList.toggle("is-error",isError);el.scrollIntoView?.({block:"nearest"})}
+    else window.alert(message);
+   };
    try{
-    const latest=await api("adminList");
+    reset();if(msg)msg.hidden=true;
+    const latest=await api("adminList",{},true);
     if(!Array.isArray(latest?.rows))throw Error("Data peserta belum berhasil diperiksa.");
-    const current=latest.rows.filter(x=>x.category==="kepompong").map(x=>x.giver.nosis).sort();
-    if(JSON.stringify(current)!==JSON.stringify(savedMembers))throw Error("Kategori sudah berubah. Refresh dashboard terlebih dahulu.");
-    const person=latest.rows.find(x=>x.giver.nosis===n);
+    const valid=latest.rows.filter(x=>x?.giver?.nosis!=null);
+    if(valid.length!==latest.rows.length)throw Error("Data peserta tidak lengkap. Refresh dashboard.");
+    const current=valid.filter(x=>x.category==="kepompong").map(x=>String(x.giver.nosis)).sort();
+    if(JSON.stringify(current)!==JSON.stringify(savedMembers.map(String).sort()))throw Error("Kategori sudah berubah. Refresh dashboard terlebih dahulu.");
+    const person=valid.find(x=>String(x.giver.nosis)===String(n));
     if(!person||person.category!=="kepompong")throw Error("Peserta tidak lagi berada dalam kategori Kepompong.");
     if(person.revealed)throw Error("Peserta sudah scratch. Kategori tidak dapat diubah.");
-    if(latest.rows.some(x=>x.recipient?.nosis===n&&x.revealed))throw Error("Peserta sudah menjadi penerima yang diketahui pemberi. Kategori tidak dapat diubah.");
-    const ids=current.filter(id=>id!==n);
-    if(ids.length===1)throw Error("Kepompong tidak boleh tersisa satu anggota. Tinjau penghapusan beberapa anggota sekaligus melalui daftar dan simpan perubahan.");
+    if(valid.some(x=>String(x.recipient?.nosis)===String(n)&&x.revealed))throw Error("Peserta sudah menjadi penerima yang diketahui pemberi. Kategori tidak dapat diubah.");
+    const ids=current.filter(id=>id!==String(n));
+    if(ids.length===1)throw Error("Kepompong tidak boleh tersisa satu anggota. Gunakan daftar nomor serdik untuk perubahan beberapa anggota sekaligus.");
     const payload={members:ids};
-    const checked=await api("categoryPreview",payload);
-    if(!checked?.signature||!Array.isArray(checked.category_changes)||!checked.category_changes.some(x=>x.nosis===n&&x.before==="kepompong"&&x.after==="reguler"))throw Error("Validasi perubahan kategori belum berhasil.");
-    if(!window.confirm(label(n)+"\n\nKepompong → Reguler\n\nValidasi berhasil: belum scratch, pasangan terkunci terlindungi. "+checked.affected+" pasangan akan disesuaikan. Peserta akan ikut randomisasi Reguler berikutnya.\n\nKonfirmasi pindah ke Reguler?"))return;
-    const data=await api("categoryApply",{...payload,signature:checked.signature});
-    if(!data?.applied)throw Error("Perubahan kategori belum berhasil disimpan.");
-    await loadAdmin();selectAdminTab("category");
-    const status=$("#adjustMessage");status.hidden=false;status.classList.remove("is-error");status.textContent=label(n)+" berhasil dipindahkan ke Reguler. "+data.affected+" pasangan disesuaikan. Peserta yang sudah scratch tetap terlindungi.";status.scrollIntoView({block:"nearest"});
-   }catch(e){setMessage(publicError(e.message||String(e)),true);$("#adjustMessage").scrollIntoView({block:"nearest"})}
+    const checked=await api("categoryPreview",payload,true);
+    if(!checked?.signature||!Array.isArray(checked.category_changes)||!checked.category_changes.some(x=>String(x?.nosis)===String(n)&&x?.before==="kepompong"&&x?.after==="reguler"))throw Error("Validasi perubahan kategori belum berhasil.");
+    const description=label(n)+". Kepompong → Reguler. Validasi berhasil: peserta belum scratch, pasangan terkunci terlindungi. "+checked.affected+" pasangan akan disesuaikan. Peserta ikut randomisasi Reguler berikutnya.";
+    if(!await confirmAction({title:"Pindahkan ke Reguler?",description,accept:"Pindah ke Reguler"}))return;
+    stage="Penyimpanan";submitted=true;
+    const data=await api("categoryApply",{...payload,signature:checked.signature},true);
+    if(!data?.applied)throw Error("Server belum mengonfirmasi penyimpanan.");
+    saved=true;stage="Refresh dashboard";
+    activeAdminTab="category";
+    await loadAdmin();
+    notice(label(n)+" berhasil dipindahkan ke Reguler. "+data.affected+" pasangan disesuaikan. Peserta yang sudah scratch tetap terlindungi.");
+   }catch(e){
+    if(saved){notice("Kategori berhasil disimpan menjadi Reguler, tetapi dashboard gagal dimuat ulang. Refresh halaman; jangan ulangi penghapusan.",true);return}
+    if(submitted){
+     try{const check=await api("adminList",{},true);const p=check?.rows?.find(x=>String(x?.giver?.nosis)===String(n));if(p?.category==="reguler"){activeAdminTab="category";try{await loadAdmin()}catch{}notice("Peserta sudah berstatus Reguler. Refresh bila tampilan belum berubah.");return}}catch{}
+     notice("Status penyimpanan belum terverifikasi. Refresh dan periksa kategori sebelum mencoba lagi. "+publicError(e?.message||String(e)),true);return;
+    }
+    notice(stage+": "+publicError(e?.message||String(e)),true);
+   }
   });
  }
  function setMembers(ids){$("#kepompongList").value=[...new Set(ids)].join(", ");reset();msg.hidden=true;renderMembers()}
