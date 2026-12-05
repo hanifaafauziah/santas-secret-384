@@ -2,8 +2,8 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import * as oidc from 'openid-client';
 
 const flowCookie = '__Host-santa-flow';
-const sessionCookie = '__Host-santa-session';
-const page = '/participant.html';
+const productionSessionCookie = '__Host-santa-session';
+const demoSessionCookie = '__Host-santa-demo-session';
 const tokenPattern = /^[a-f0-9]{64}$/;
 const hash = value => createHash('sha256').update(value).digest('hex');
 const cookie = (name, value, age) =>
@@ -55,29 +55,42 @@ export async function participantHandler(req, res, forcedOperation) {
   };
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('Referrer-Policy', 'no-referrer');
-  if (process.env.SANTA_PARTICIPANTS_ENABLED !== 'true') return send(503, { error: 'closed' });
-
-  let operation;
+  let operation, demo = false, page = '/participant.html';
+  const enabled = isDemo => isDemo ? process.env.SANTA_DEMO_ENABLED === 'true' : process.env.SANTA_PARTICIPANTS_ENABLED === 'true';
   try {
     const origin = new URL(process.env.SANTA_ORIGIN).origin;
+    const url = new URL(req.url, origin);
+    operation = forcedOperation ?? url.searchParams.get('action') ?? 'me';
+    demo = url.searchParams.get('mode') === 'demo';
+    const cookies = new Map((req.headers.cookie ?? '').split(/;\s*/).map(part => part.split('=')));
+    let flow;
+    if (operation === 'callback' && forcedOperation) {
+      flow = readFlow(cookies.get(flowCookie), process.env.SANTA_FLOW_SECRET ?? '');
+      if (!flow || !['demo','production'].includes(flow.mode)) return redirect('/participant.html?error=signin');
+      demo = flow.mode === 'demo';
+    }
+    page = demo ? '/truth-demo.html' : '/participant.html';
+    if (!enabled(demo)) return send(503, { error: 'closed' });
+    const sessionCookie = demo ? demoSessionCookie : productionSessionCookie;
+    const participantRpc = demo ? 'santa_truth_demo_participant' : 'santa_truth_audit_participant';
+    const loginRpc = demo ? 'santa_truth_demo_login' : 'santa_truth_audit_login';
     const issuer = new URL(process.env.TRUTH_ISSUER);
     const { TRUTH_CLIENT_ID: id, TRUTH_CLIENT_SECRET: secret, SANTA_FLOW_SECRET: flowSecret } = process.env;
-    if (!origin.startsWith('https://') || issuer.protocol !== 'https:' || !id || !secret ||
+    const storage = new URL(process.env.SUPABASE_URL);
+    if (!origin.startsWith('https://') || issuer.protocol !== 'https:' || storage.protocol !== 'https:' || !id || !secret ||
         !tokenPattern.test(flowSecret ?? '') || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
       throw new Error('Missing participant configuration');
     }
-    const url = new URL(req.url, origin);
-    operation = forcedOperation ?? url.searchParams.get('action') ?? 'me';
     const post = ['lookup', 'reveal', 'logout'].includes(operation);
     if (req.method !== (post ? 'POST' : 'GET')) return send(405, { error: 'method' });
     if (post && req.headers.origin !== origin) return send(403, { error: 'origin' });
 
-    const cookies = new Map((req.headers.cookie ?? '').split(/;\s*/).map(part => part.split('=')));
     const session = cookies.get(sessionCookie);
     const callback = origin + '/api/truth-callback';
     if (operation === 'login') {
       const config = await provider(issuer, id, secret);
       const flow = {
+        mode: demo ? 'demo' : 'production',
         verifier: oidc.randomPKCECodeVerifier(),
         state: oidc.randomState(),
         nonce: oidc.randomNonce(),
@@ -94,7 +107,6 @@ export async function participantHandler(req, res, forcedOperation) {
     }
     if (operation === 'callback' && forcedOperation) {
       res.setHeader('Set-Cookie', cookie(flowCookie, '', 0));
-      const flow = readFlow(cookies.get(flowCookie), flowSecret);
       if (!flow) return redirect(page + '?error=signin');
       const config = await provider(issuer, id, secret);
       const tokens = await oidc.authorizationCodeGrant(config, new URL(callback + url.search), {
@@ -118,9 +130,9 @@ export async function participantHandler(req, res, forcedOperation) {
       }
       const newSession = randomBytes(32).toString('hex');
       if (tokenPattern.test(session ?? '')) {
-        await rpc('santa_truth_audit_participant', { operation: 'logout', session_hash: hash(session) });
+        await rpc(participantRpc, { operation: 'logout', session_hash: hash(session) });
       }
-      const linked = await rpc('santa_truth_audit_login', {
+      const linked = await rpc(loginRpc, {
         identity_issuer: claims.iss, identity_subject: claims.sub, identity_email: email.toLowerCase(), session_hash: hash(newSession)
       });
       res.setHeader('Set-Cookie', [cookie(flowCookie, '', 0), cookie(sessionCookie, linked ? newSession : '', linked ? 7200 : 0)]);
@@ -139,7 +151,7 @@ export async function participantHandler(req, res, forcedOperation) {
       if (typeof retryKey !== 'string' || !tokenPattern.test(retryKey)) return send(400, { error: 'invalid' });
       args.retry_key = hash(session + ':' + retryKey);
     }
-    const result = await rpc('santa_truth_audit_participant', args);
+    const result = await rpc(participantRpc, args);
     if (!result) return send(401, { error: 'signin' });
     if (operation === 'logout') res.setHeader('Set-Cookie', cookie(sessionCookie, '', 0));
     return send(result.error ? (['closed','account_used','already_opened','pairing_invalid'].includes(result.error) ? 409 : 400) : 200, result);
