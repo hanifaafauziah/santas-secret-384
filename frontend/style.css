@@ -277,3 +277,7 @@
 .greenphone #accessible.green:hover{background:#ffe9b6}
 @media(max-width:360px){.scratch-name{font-size:clamp(18px,6vw,24px)}.scratch .under{padding:14px 10px}}
 .phone [hidden]{display:none!important}
+
+/* Non-blocking, neutral feedback banner outside all app cards. */
+.information-banner{position:fixed;z-index:1100;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:max-content;max-width:min(680px,calc(100vw - 28px));padding:12px 17px;background:#f5f1e7;color:#31483e;border:1px solid #c9d2c6;border-radius:10px;box-shadow:0 3px 16px #263e3318;text-align:left;font:500 13px/1.5 system-ui,sans-serif;overflow-wrap:anywhere;pointer-events:none}
+.information-banner[hidden]{display:none!important}

@@ -57,33 +57,20 @@ let person = null;
 let currentRecipient = null;
 let busy = false;
 let toastTimer;
-
-function notify(message) {
-  let toast = $('#uxToast');
-  if (!toast) {
-    toast = document.createElement('div');
-    toast.id = 'uxToast';
-    toast.className = 'ux-toast';
-    toast.setAttribute('role', 'status');
-    document.body.append(toast);
-  }
-  toast.textContent = message;
-  toast.hidden = false;
+function information(message, transient = false) {
+  const banner = $('#error');
+  if (!banner) return;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toast.hidden = true; }, 6500);
+  banner.textContent = String(message || 'Terjadi kesalahan.');
+  banner.hidden = false;
+  if (transient) toastTimer = setTimeout(() => { banner.hidden = true; }, 6500);
 }
-
-function showError(message) {
-  const targetEl = $('#error');
-  if (!targetEl) return;
-  targetEl.textContent = String(message || 'Terjadi kesalahan.');
-  targetEl.hidden = false;
-  targetEl.scrollIntoView({ block: 'nearest' });
-}
-
+function notify(message) { information(message, true); }
+function showError(message) { information(message); }
 function clearError() {
-  const targetEl = $('#error');
-  if (targetEl) targetEl.hidden = true;
+  clearTimeout(toastTimer);
+  const banner = $('#error');
+  if (banner) { banner.hidden = true; banner.textContent = ''; }
 }
 
 function confirmAction({ title, description, accept = 'Lanjutkan' }) {
@@ -176,11 +163,12 @@ function profile(raw) {
 }
 
 function shell(step, theme, body) {
+  clearError();
   app.innerHTML =
     '<article class="phone ' + theme + '">' +
     art('pine', 'branch') +
     art('pine', 'branch right') +
-    '<div class="content">' + demoNotice + body + '<div id="error" class="error" role="alert" hidden></div></div>' +
+    '<div class="content">' + demoNotice + body + '</div>' +
     art('gift', 'bottomart') +
     '<div class="steps" aria-label="Tahap ' + step + ' dari 4">' +
     Array.from({ length: 4 }, (_, i) => '<i class="' + (i === step - 1 ? 'on' : '') + '"></i>').join('') +
@@ -226,10 +214,11 @@ function showUnavailable(message) {
     art('village', 'village') +
     '<h1 class="brand">Santa’s<br>Secret</h1>' +
     '<p class="sub">A Little Gift, A New Connection</p>' +
-    '<p id="status" class="desc" role="status" aria-live="polite">' + esc(message) + '</p>' +
+    '<p class="desc">Silakan muat ulang halaman untuk memeriksa akses.</p>' +
     '<button class="btn secondary" id="reloadBtn" type="button">Muat ulang halaman</button>' +
     helpCard()
   );
+  information(message);
   $('#reloadBtn').onclick = () => location.reload();
 }
 
@@ -248,12 +237,12 @@ function showSignIn(message, isError = false) {
     '<h1 class="brand">Santa’s<br>Secret</h1>' +
     '<p class="sub">A Little Gift, A New Connection</p>' +
     '<h2 class="headline">Hello, Secret Santa!</h2>' +
-    '<p id="status" class="desc" role="status" aria-live="polite">' + esc(message) + '</p>' +
+    '<p class="desc">Masuk dengan akun P3MDI Truth untuk melanjutkan.</p>' +
     '<a class="btn green" id="signin" href="' + apiPath + 'action=login">Masuk dengan P3MDI Truth &nbsp; →</a>' +
     '<p class="small">Gunakan akun P3MDI Truth (@p3md.sbm-itb.ac.id) milikmu sendiri.</p>' +
     helpCard()
   );
-  if (isError) showError(message);
+  if (isError || message === 'Anda sudah keluar dari Santa’s Secret.') information(message);
 }
 
 async function performLogout(confirmBeforeExit = false) {
@@ -299,7 +288,7 @@ function showLookup(prefill = '', statusMessage = '') {
     '<p class="sub">A Little Gift, A New Connection</p>' +
     '<h2 class="headline">Find Your Secret!</h2>' +
     '<p class="small" id="email">' + esc(userEmail) + '</p>' +
-    '<p id="status" class="desc" role="status" aria-live="polite">' + esc(statusText) + '</p>' +
+    '<p class="desc">Masukkan nomor serdik milikmu.</p>' +
     '<form id="lookup">' +
     '<label class="inputlabel" for="nosis">Nomor Serdik</label>' +
     '<input class="fieldinput" id="nosis" name="nosis" inputmode="numeric" pattern="[0-9]{1,12}" maxlength="12" required autocomplete="off" placeholder="Contoh: 127">' +
@@ -309,6 +298,7 @@ function showLookup(prefill = '', statusMessage = '') {
     '<button class="btn secondary" id="logout" type="button">Keluar</button>' +
     helpCard(prefill || openedNosis)
   );
+  if (statusMessage || !canRevealGlobal) information(statusText);
   $('#nosis').value = typeof prefill === 'string' ? prefill : (openedNosis || '');
 
   $('#lookup').onsubmit = async event => {
