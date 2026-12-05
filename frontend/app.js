@@ -367,31 +367,20 @@ function wireAdjust(rows,locked){
     if(valid.some(x=>String(x.recipient?.nosis)===String(n)&&x.revealed))throw Error("Peserta sudah menjadi penerima yang diketahui pemberi. Kategori tidak dapat diubah.");
     const ids=current.filter(id=>id!==String(n));
     if(ids.length===1)throw Error("Kepompong tidak boleh tersisa satu anggota. Gunakan daftar nomor serdik untuk perubahan beberapa anggota sekaligus.");
-    let payload={members:ids},checked,extra=null;
+    const payload={members:ids};
+    let checked;
     try{checked=await api("categoryPreview",payload,true)}
-    catch(original){
-     if(!/tidak ditemukan pasangan lengkap/i.test(original?.message||""))throw original;
-     if(current.length>12)throw Error("Komposisi tersisa tidak memungkinkan pasangan lengkap. Gunakan perubahan beberapa anggota sekaligus.");
-     const candidates=ids.filter(id=>{const p=valid.find(x=>String(x.giver.nosis)===id);return p&&!p.revealed&&!p.given&&!valid.some(x=>String(x.recipient?.nosis)===id&&(x.revealed||x.given))});
-     for(const id of candidates){
-      const alternative={members:ids.filter(x=>x!==id)};
-      if(alternative.members.length===1)continue;
-      try{const result=await api("categoryPreview",alternative,true);
-       if(result?.signature&&Array.isArray(result.category_changes)&&result.category_changes.length===2&&[String(n),id].every(k=>result.category_changes.some(x=>String(x?.nosis)===k&&x?.before==="kepompong"&&x?.after==="reguler"))){payload=alternative;checked=result;extra=id;break}
-      }catch(e){if(!/tidak ditemukan pasangan lengkap|pasangan.*terkunci/i.test(e?.message||""))throw e}
-     }
-     if(!checked)throw Error("Penghapusan satu anggota tidak memungkinkan pasangan lengkap. Tidak ada alternatif dua anggota yang valid. Gunakan daftar kategori untuk memilih komposisi lain.");
-    }
-    if(!checked?.signature||!Array.isArray(checked.category_changes)||!checked.category_changes.some(x=>String(x?.nosis)===String(n)&&x?.before==="kepompong"&&x?.after==="reguler"))throw Error("Validasi perubahan kategori belum berhasil.");
-    const description=(extra?"Penghapusan satu anggota tidak memungkinkan pasangan lengkap. Alternatif yang valid: pindahkan "+label(n)+" DAN "+label(extra)+" ke Reguler. Kedua peserta akan berubah kategori hanya jika Anda setuju. ":label(n)+". Kepompong → Reguler. ")+"Validasi berhasil: pasangan terkunci terlindungi. "+checked.affected+" pasangan akan disesuaikan. Peserta yang dipindahkan ikut randomisasi Reguler berikutnya.";
-    if(!await confirmAction({title:extra?"Pindahkan dua anggota ke Reguler?":"Pindahkan ke Reguler?",description,accept:extra?"Setujui dua anggota":"Pindah ke Reguler"}))return;
+    catch(e){if(/tidak ditemukan pasangan lengkap/i.test(e?.message||""))throw Error("Satu anggota belum dapat dipindahkan: komposisi Kepompong yang tersisa tidak memiliki pasangan lengkap sesuai aturan wajib. Tidak ada peserta lain yang dipindahkan. Tambahkan anggota yang kompatibel terlebih dahulu.");throw e}
+    if(!checked?.signature||!Array.isArray(checked.category_changes)||checked.category_changes.length!==1||!checked.category_changes.some(x=>String(x?.nosis)===String(n)&&x?.before==="kepompong"&&x?.after==="reguler"))throw Error("Validasi penghapusan satu anggota belum berhasil.");
+    const description=label(n)+". Kepompong → Reguler. Hanya satu peserta berubah kategori. "+checked.affected+" pasangan akan disesuaikan. Peserta ikut randomisasi Reguler berikutnya.";
+    if(!await confirmAction({title:"Pindahkan ke Reguler?",description,accept:"Pindah ke Reguler"}))return;
     stage="Penyimpanan";submitted=true;
     const data=await api("categoryApply",{...payload,signature:checked.signature},true);
     if(!data?.applied)throw Error("Server belum mengonfirmasi penyimpanan.");
     saved=true;stage="Refresh dashboard";
     activeAdminTab="category";
     await loadAdmin();
-    notice(label(n)+(extra?" dan "+label(extra):"")+" berhasil dipindahkan ke Reguler. "+data.affected+" pasangan disesuaikan. Peserta yang sudah scratch tetap terlindungi.");
+    notice(label(n)+" berhasil dipindahkan ke Reguler. "+data.affected+" pasangan disesuaikan. Peserta yang sudah scratch tetap terlindungi.");
    }catch(e){
     if(saved){notice("Kategori berhasil disimpan menjadi Reguler, tetapi dashboard gagal dimuat ulang. Refresh halaman; jangan ulangi penghapusan.",true);return}
     if(submitted){
