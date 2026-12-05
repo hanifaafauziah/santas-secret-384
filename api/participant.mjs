@@ -68,7 +68,7 @@ export async function participantHandler(req, res, forcedOperation) {
     }
     const url = new URL(req.url, origin);
     operation = forcedOperation ?? url.searchParams.get('action') ?? 'me';
-    const post = operation === 'reveal' || operation === 'logout';
+    const post = ['lookup', 'reveal', 'logout'].includes(operation);
     if (req.method !== (post ? 'POST' : 'GET')) return send(405, { error: 'method' });
     if (post && req.headers.origin !== origin) return send(403, { error: 'origin' });
 
@@ -87,7 +87,7 @@ export async function participantHandler(req, res, forcedOperation) {
       const signature = createHmac('sha256', flowSecret).update(encoded).digest('hex');
       res.setHeader('Set-Cookie', cookie(flowCookie, encoded + '.' + signature, 600));
       return redirect(oidc.buildAuthorizationUrl(config, {
-        redirect_uri: callback, scope: 'openid', state: flow.state, nonce: flow.nonce,
+        redirect_uri: callback, scope: 'openid email', state: flow.state, nonce: flow.nonce,
         code_challenge: await oidc.calculatePKCECodeChallenge(flow.verifier),
         code_challenge_method: 'S256'
       }).href);
@@ -102,29 +102,47 @@ export async function participantHandler(req, res, forcedOperation) {
         idTokenExpected: true
       });
       const claims = tokens.claims();
-      if (!claims?.sub) return redirect(page + '?error=signin');
+      if (!claims?.sub || !claims.iss) return redirect(page + '?error=signin');
+      let email = claims.email;
+      let emailVerified = claims.email_verified === true;
+      if (!email || !emailVerified) {
+        try {
+          const info = await oidc.fetchUserInfo(config, tokens.access_token, claims.sub);
+          email = info.email;
+          emailVerified = info.email_verified === true;
+        } catch { return redirect(page + '?error=identity'); }
+      }
+      if (!emailVerified || typeof email !== 'string' ||
+          !/^[^\s@]+@p3md\.sbm-itb\.ac\.id$/i.test(email)) {
+        return redirect(page + '?error=identity');
+      }
       const newSession = randomBytes(32).toString('hex');
       if (tokenPattern.test(session ?? '')) {
-        await rpc('santa_truth_participant', { operation: 'logout', session_hash: hash(session) });
+        await rpc('santa_truth_audit_participant', { operation: 'logout', session_hash: hash(session) });
       }
-      const linked = await rpc('santa_truth_session_open', {
-        identity_issuer: claims.iss, identity_subject: claims.sub, session_hash: hash(newSession)
+      const linked = await rpc('santa_truth_audit_login', {
+        identity_issuer: claims.iss, identity_subject: claims.sub, identity_email: email.toLowerCase(), session_hash: hash(newSession)
       });
       res.setHeader('Set-Cookie', [cookie(flowCookie, '', 0), cookie(sessionCookie, linked ? newSession : '', linked ? 7200 : 0)]);
-      return redirect(page + (linked ? '' : '?error=unlinked'));
+      return redirect(page + (linked ? '' : '?error=identity'));
     }
-    if (!['me', 'reveal', 'logout'].includes(operation)) return send(404, { error: 'unknown' });
+    if (!['me', 'lookup', 'reveal', 'logout'].includes(operation)) return send(404, { error: 'unknown' });
     if (!tokenPattern.test(session ?? '')) return send(401, { error: 'signin' });
     const args = { operation, session_hash: hash(session) };
+    if (operation === 'lookup' || operation === 'reveal') {
+      const target = req.headers['x-serdik'];
+      if (typeof target !== 'string' || !/^[0-9]{1,12}$/.test(target)) return send(400, { error: 'invalid' });
+      args.target_nosis = target;
+    }
     if (operation === 'reveal') {
       const retryKey = req.headers['x-reveal-key'];
       if (typeof retryKey !== 'string' || !tokenPattern.test(retryKey)) return send(400, { error: 'invalid' });
-      args.retry_hash = hash(session + ':' + retryKey);
+      args.retry_key = hash(session + ':' + retryKey);
     }
-    const result = await rpc('santa_truth_participant', args);
+    const result = await rpc('santa_truth_audit_participant', args);
     if (!result) return send(401, { error: 'signin' });
     if (operation === 'logout') res.setHeader('Set-Cookie', cookie(sessionCookie, '', 0));
-    return send(result.error === 'closed' ? 409 : 200, result);
+    return send(result.error ? (['closed','account_used','already_opened','pairing_invalid'].includes(result.error) ? 409 : 400) : 200, result);
   } catch {
     if (operation === 'callback') return redirect(page + '?error=signin');
     return send(503, { error: 'unavailable' });
