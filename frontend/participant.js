@@ -41,7 +41,7 @@ const messages = {
   not_found: 'Nomor serdik tidak ditemukan.',
   pairing_invalid: 'Pasangan sedang diperiksa panitia.',
   invalid: 'Nomor serdik tidak valid.',
-  identity: 'Email P3MD terverifikasi tidak tersedia. Hubungi panitia.',
+  identity: 'Email akun Truth belum tersedia atau tidak valid. Hubungi panitia.',
   signin: 'Silakan masuk kembali.',
   flow_expired: 'Sesi login tidak ditemukan atau kedaluwarsa. Buka demo di tab yang sama dan coba login lagi.',
   token_error: 'Truth belum berhasil memvalidasi kode login (SSO-02). Hubungi panitia.',
@@ -239,7 +239,7 @@ function showSignIn(message, isError = false) {
     '<h2 class="headline">Hello, Secret Santa!</h2>' +
     '<p class="desc">Masuk dengan akun P3MDI Truth untuk melanjutkan.</p>' +
     '<a class="btn green" id="signin" href="' + apiPath + 'action=login">Masuk dengan P3MDI Truth &nbsp; →</a>' +
-    '<p class="small">Gunakan akun P3MDI Truth (@p3md.sbm-itb.ac.id) milikmu sendiri.</p>' +
+    '<p class="small">Gunakan akun P3MDI Truth milikmu sendiri.</p>' +
     helpCard()
   );
   if (isError || message === 'Anda sudah keluar dari Santa’s Secret.') information(message);

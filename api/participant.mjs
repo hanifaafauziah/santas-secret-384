@@ -138,18 +138,18 @@ export async function participantHandler(req, res, forcedOperation) {
       const claims = tokens.claims();
       stage = 'identity_claims';
       if (!claims?.sub || !claims.iss) { diagnostic('missing_subject_or_issuer'); return redirect(page + '?error=identity'); }
+      // The signed ID token or subject-bound UserInfo supplies the registered email.
+      // Email ownership verification is a separate property; it is not our authorization key.
+      const validEmail = value => typeof value === 'string' && value.length <= 254 && /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(value);
       let email = claims.email;
-      let emailVerified = claims.email_verified === true;
-      if (!email || !emailVerified) {
+      if (!validEmail(email)) {
         try {
           const info = await oidc.fetchUserInfo(config, tokens.access_token, claims.sub);
           email = info.email;
-          emailVerified = info.email_verified === true;
         } catch (error) { diagnostic('userinfo_failed',error); return redirect(page + '?error=identity'); }
       }
-      if (!emailVerified || typeof email !== 'string' ||
-          !/^[^\s@]+@p3md\.sbm-itb\.ac\.id$/i.test(email)) {
-        diagnostic(emailVerified?'domain_not_allowed':'email_not_verified');
+      if (!validEmail(email)) {
+        diagnostic('registered_email_missing_or_invalid');
         return redirect(page + '?error=identity');
       }
       stage = 'session_storage';
