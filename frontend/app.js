@@ -1,14 +1,15 @@
 "use strict";
 const $=s=>document.querySelector(s), app=$("#app"), admin=location.pathname.endsWith("admin.html"), demo=new URLSearchParams(location.search).get("demo")==="1";
 const URL_BASE="https://uybwxnknvkwtmesgiret.supabase.co", KEY="sb_publishable_O5IIjwjzVHYmD5r-Vfs9rA_WKNuEEvK", EVENT="2026-12-16T10:00:00+07:00";
-let token=sessionStorage.getItem("santaV2Admin")||"", current=null, id="", page=1,timer=null, busy=false, adminData=null;
+const TRUTH_AUTH_URL="https://auth.p3mdi.id/application/o/authorize/", TRUTH_END_SESSION_URL="https://auth.p3mdi.id/application/o/p3mdi-core/end-session/", TRUTH_CLIENT_ID="eQnOpRgcnP5q6F29_a4Q4BkxOu-naRUaRqUcmQ8iF04", TRUTH_SCOPES="openid profile core";
+let token=sessionStorage.getItem("santaV2Admin")||"", participantToken=sessionStorage.getItem("santaV2TruthToken")||"", current=null, id="", page=1,timer=null, busy=false, adminData=null;
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const art=(name,cls)=>'<svg class="'+cls+'" aria-hidden="true"><use href="#'+name+'"/></svg>';
 // Family names verified against the workbook tab names and every enrolled participant's No Helm.
 const fosterFamilyNames=["Meteor","Antares","Bulan","Matahari","Neptunus","Komet","Uranus","Andromeda","Bimasakti","Merkurius","Saturnus","Mars","Aries","Jupiter","Aurora","Venus","Orion","Polaris","Bumi","Galaksi"];
 function familyName(v){if(v==null||v==="")return "—";return fosterFamilyNames[Number(v)-1]??(fosterFamilyNames.includes(v)?v:"—")}
 function displayProfile(p){return p?{...p,fosterFamily:familyName(p.fosterFamily)}:p}
-function displayData(action,d){if(!d)return d;if(action==="adminList"&&Array.isArray(d.rows))return {...d,rows:d.rows.map(x=>({...x,giver:displayProfile(x.giver),recipient:displayProfile(x.recipient)}))};if(["lookup","confirm","reveal","given"].includes(action)&&(d.self||d.recipient))return {...d,self:displayProfile(d.self),recipient:displayProfile(d.recipient)};return d}
+function displayData(action,d){if(!d)return d;if(action==="ssoExchange"&&d.participant)return {...d,participant:displayData("lookup",d.participant)};if(action==="adminList"&&Array.isArray(d.rows))return {...d,rows:d.rows.map(x=>({...x,giver:displayProfile(x.giver),recipient:displayProfile(x.recipient)}))};if(["lookup","confirm","reveal","given"].includes(action)&&(d.self||d.recipient))return {...d,self:displayProfile(d.self),recipient:displayProfile(d.recipient)};return d}
 const people=Array.from({length:384},(_,i)=>({nosis:String(i+1),name:"Peserta Demo "+String(i+1).padStart(3,"0"),company:["PT Contoh Nusantara","PT Contoh Energi","PT Contoh Digital"][i%3],group:String(i%8+1),element:String(i%4+1),class:"ABCDEFGH"[i%8],fosterFamily:i%20+1}));
 function demoFlags(){try{return JSON.parse(localStorage.getItem("santaV2Demo")||"{}")}catch{return {}}}
 function demoAction(action,payload){
@@ -28,6 +29,7 @@ const loadingCopy={
  confirm:["Menyiapkan kartu rahasiamu...","Satu langkah lagi untuk menemukan penerima kadomu."],
  reveal:["Membuka rahasiamu...","Siapa yang akan menerima kejutan darimu?"],
  status:["Menyiapkan Santa’s Secret...","Sedikit lagi, ya!"],
+ ssoExchange:["Masuk dengan P3MDI Truth...","Memverifikasi identitas pesertamu."],
  auth:["Masuk ke dashboard panitia...","Memeriksa akses administrator."],
  adminList:["Memuat dashboard panitia...","Menyiapkan data dan progress peserta."],
  import:["Mengimpor data peserta...","Memeriksa dan menyimpan master data."],
@@ -67,8 +69,9 @@ async function api(action,payload={},inline=false){
  if(demo)return displayData(action,demoAction(action,payload));
  const headers={"Content-Type":"application/json",apikey:KEY};
  if(admin&&token)headers.Authorization="Bearer "+token;
+ else if(!admin&&participantToken&&action!=="ssoExchange"&&action!=="status")headers.Authorization="Bearer "+participantToken;
  const r=await fetchTimed(URL_BASE+"/functions/v1/santa-v2",{method:"POST",headers,body:JSON.stringify({action,payload}),cache:"no-store"},["randomize","resetRandomization","requestApply","categoryApply","categoryPreview","requestPreview"].includes(action)?90000:30000);
- const j=await r.json();if(!r.ok||j.error)throw Error(publicError(j.error));return displayData(action,j.data);
+ const j=await r.json();if(!admin&&!demo&&r.status===401)clearParticipantSession();if(!r.ok||j.error)throw Error(publicError(j.error));return displayData(action,j.data);
  };return inline||["activityList","adminList","exportAll","exportFiltered","masterExport","copyPending","adminLogin","adminLogout"].includes(action)?run():withChristmasLoading(action,run);
 }
 function error(e){const target=$("#error");if(target){target.textContent=publicError(e.message||String(e));target.hidden=false;target.scrollIntoView({block:"nearest"})}}
@@ -79,10 +82,49 @@ function profile(p){return '<div class="identity panel"><div class="small">NOMOR
 function retryKey(n,create=false){const key="santaPendingReveal:"+n;try{let v=sessionStorage.getItem(key);if(v&&/^[a-f0-9]{64}$/.test(v))return v;if(!create)return null;v=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,"0")).join("");sessionStorage.setItem(key,v);return v}catch{return create?Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,"0")).join(""):null}}
 function clearRetry(n){try{sessionStorage.removeItem("santaPendingReveal:"+n)}catch{}}
 async function restorePending(){const key=retryKey(id);if(!key){alreadyOpened();return}const r=await api("reveal",{nosis:id,retry_key:key});current=r;if(r.recipient){recipient()}else{clearRetry(id);alreadyOpened()}}
-function login(prefill=""){current=null;id="";shell(1,"",art("village","village")+'<h1 class="brand">Santa’s<br>Secret</h1><p class="sub">A Little Gift, A New Connection</p><h2 class="headline">Hello, Secret Santa!</h2><p class="desc">Masukkan nomor serdik, konfirmasi identitas, lalu buka dan simpan kartu rahasiamu. Hasil hanya ditampilkan sekali.</p><form id="login"><label class="inputlabel" for="nosis">Nomor Serdik</label><input class="fieldinput" id="nosis" name="nosis" placeholder="Contoh: 127" inputmode="numeric" pattern="[0-9]{1,12}" maxlength="12" required autocomplete="off"><button class="btn">Masuk &nbsp; →</button></form>'+(demo?'<p class="small">Mode demo · coba nomor 127, 286 atau 302.</p>':'<p class="small">Siapkan kejutan kecil untuk teman barumu.</p>'));
- $("#nosis").value=typeof prefill==="string"?prefill:"";$("#login").insertAdjacentHTML("afterend",helpCard());$("#login").onsubmit=e=>{e.preventDefault();const n=$("#nosis").value.trim();task(async()=>{current=await api("lookup",{nosis:n});id=n;if(current.revealed){await restorePending()}else if(current.confirmed){scratch()}else{confirm()}})}}
+function base64url(bytes){return btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}
+function clearParticipantSession(){participantToken="";current=null;id="";try{sessionStorage.removeItem("santaV2TruthToken");sessionStorage.removeItem("santaV2Pkce")}catch{}}
+async function startTruthLogin(){
+ if(!crypto?.subtle)throw Error("Browser tidak mendukung enkripsi PKCE. Gunakan browser modern.");
+ const verifier=base64url(crypto.getRandomValues(new Uint8Array(32)));
+ const state=base64url(crypto.getRandomValues(new Uint8Array(16)));
+ const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(verifier)));
+ const challenge=base64url(digest);
+ sessionStorage.setItem("santaV2Pkce",JSON.stringify({state,verifier}));
+ const params=new URLSearchParams({response_type:"code",client_id:TRUTH_CLIENT_ID,redirect_uri:location.origin+"/",scope:TRUTH_SCOPES,state,code_challenge:challenge,code_challenge_method:"S256"});
+ location.assign(TRUTH_AUTH_URL+"?"+params.toString());
+}
+async function routeParticipant(data){
+ current=data;id=data?.self?.nosis||"";
+ if(current?.revealed){await restorePending()}else if(current?.confirmed){scratch()}else{confirm()}
+}
+async function handleTruthCallback(){
+ const params=new URLSearchParams(location.search);
+ const code=params.get("code"),state=params.get("state"),oauthError=params.get("error"),oauthDesc=params.get("error_description");
+ history.replaceState({},"","/");
+ if(oauthError){clearParticipantSession();login();error(Error(oauthDesc||"Login P3MDI Truth dibatalkan atau gagal."));return}
+ let pkce=null;try{pkce=JSON.parse(sessionStorage.getItem("santaV2Pkce")||"null");sessionStorage.removeItem("santaV2Pkce")}catch{}
+ if(!code||!state||!pkce||pkce.state!==state||!pkce.verifier){clearParticipantSession();login();error(Error("Sesi login tidak valid atau kedaluwarsa. Silakan masuk lagi."));return}
+ try{
+  const res=await api("ssoExchange",{code,code_verifier:pkce.verifier,redirect_uri:location.origin+"/"});
+  participantToken=res.access_token;
+  sessionStorage.setItem("santaV2TruthToken",participantToken);
+  await routeParticipant(res.participant);
+ }catch(e){
+  clearParticipantSession();login();error(e);
+ }
+}
+function login(prefill="",switchPrompt=false){current=null;id="";
+ if(demo){
+  shell(1,"",art("village","village")+'<h1 class="brand">Santa’s<br>Secret</h1><p class="sub">A Little Gift, A New Connection</p><h2 class="headline">Hello, Secret Santa!</h2><p class="desc">Masukkan nomor serdik, konfirmasi identitas, lalu buka dan simpan kartu rahasiamu. Hasil hanya ditampilkan sekali.</p><form id="login"><label class="inputlabel" for="nosis">Nomor Serdik</label><input class="fieldinput" id="nosis" name="nosis" placeholder="Contoh: 127" inputmode="numeric" pattern="[0-9]{1,12}" maxlength="12" required autocomplete="off"><button class="btn">Masuk &nbsp; →</button></form><p class="small">Mode demo · coba nomor 127, 286 atau 302.</p>');
+  $("#nosis").value=typeof prefill==="string"?prefill:"";$("#login").insertAdjacentHTML("afterend",helpCard());$("#login").onsubmit=e=>{e.preventDefault();const n=$("#nosis").value.trim();task(async()=>{current=await api("lookup",{nosis:n});id=n;if(current.revealed){await restorePending()}else if(current.confirmed){scratch()}else{confirm()}})};
+  return;
+ }
+ shell(1,"",art("village","village")+'<h1 class="brand">Santa’s<br>Secret</h1><p class="sub">A Little Gift, A New Connection</p><h2 class="headline">Hello, Secret Santa!</h2><p class="desc">'+(switchPrompt?'Sesi lokal telah dibersihkan. Keluar dari P3MDI Truth terlebih dahulu jika ingin berganti akun, lalu masuk kembali.':'Masuk dengan akun P3MDI Truth untuk konfirmasi identitas, lalu buka dan simpan kartu rahasiamu. Hasil hanya ditampilkan sekali.')+'</p><button class="btn" id="truthLogin" type="button">Masuk dengan P3MDI Truth &nbsp; →</button>'+(switchPrompt?'<a class="btn secondary" id="truthSwitch" href="'+TRUTH_END_SESSION_URL+'">Ganti akun P3MDI Truth</a>':'')+'<p class="small">Identitas dan nomor serdikmu terhubung otomatis dengan akun P3MDI Truth.</p>'+helpCard());
+ $("#truthLogin").onclick=()=>task(startTruthLogin);
+}
 function confirm(){shell(2,"",'<div class="eyebrow">Konfirmasi data diri</div><h1 class="headline">Is This You?</h1><p class="desc">Pastikan data di bawah ini sudah sesuai, ya!</p>'+art("bow","bow")+profile(current.self)+btn("yes","Ya, ini saya &nbsp; →")+btn("no","Bukan saya","secondary"));
- $("#no").onclick=()=>{const previous=id;login(previous);$("#nosis").focus();$("#nosis").select()};$("#yes").onclick=()=>task(async()=>{current=await api("confirm",{nosis:id});if(current.revealed){await restorePending()}else scratch()})}
+ $("#no").onclick=()=>{if(demo){const previous=id;login(previous);$("#nosis").focus();$("#nosis").select()}else{clearParticipantSession();login("",true)}};$("#yes").onclick=()=>task(async()=>{current=await api("confirm",{nosis:id});if(current.revealed){await restorePending()}else scratch()})}
 function scratch(){shell(3,"greenphone",'<div class="eyebrow">Your gift recipient</div><h1 class="headline">Your Little<br>Secret</h1><p class="desc">Gosok kartu di bawah ini untuk mengetahui siapa penerima kadomu!</p><div class="scratch"><div class="under"><span id="scratchName" class="scratch-name" aria-hidden="true"></span></div><canvas id="foil" aria-label="Gosok kartu dengan jari atau mouse"></canvas></div><div class="progress" id="scratchProgress" role="progressbar" aria-label="Progress menggosok kartu" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="progress" style="width:0"></span></div><p id="pct" class="small" style="color:#f5d698">0% terbuka</p><p id="scratchStatus" class="small scratch-status" role="status"></p><button class="btn secondary" id="accessible" style="color:#fff7e6;border-color:#f5d698">Buka kartu tanpa menggosok</button><p class="small" style="color:#f5d698">Gosok lapisan emas hingga nama penerima terlihat. Undian hanya bisa dibuka sekali, jadi simpan hasilnya, ya!</p>');
  const cv=$("#foil"),ctx=cv.getContext("2d",{willReadFrequently:true}),w=640,h=420;cv.width=w;cv.height=h;const g=ctx.createLinearGradient(0,0,w,h);g.addColorStop(0,"#d3a550");g.addColorStop(.42,"#ffedba");g.addColorStop(.68,"#c79842");g.addColorStop(1,"#ffe4a1");ctx.fillStyle=g;ctx.fillRect(0,0,w,h);ctx.strokeStyle="#fff7dc66";for(let i=-400;i<900;i+=20){ctx.beginPath();ctx.moveTo(i,0);ctx.lineTo(i-350,h);ctx.stroke()}ctx.strokeStyle="#8f652b";ctx.lineWidth=3;ctx.strokeRect(16,16,w-32,h-32);ctx.fillStyle="#94323c";ctx.textAlign="center";ctx.font="bold 60px Georgia";ctx.fillText("✦",w/2,125);ctx.font="bold 53px Georgia";ctx.fillText("Gosok di sini!",w/2,221);ctx.font="25px Arial";ctx.fillText("Temukan penerima kadomu",w/2,274);
  let down=false,prev=null,done=false,strokes=0,opening=false,loaded=false,pendingKey=null,coverage=0;
@@ -163,8 +205,8 @@ function saveSecretCard(p){
  canvas.toBlob(blob=>{if(!blob){error(Error("Kartu belum berhasil diunduh. Coba lagi atau gunakan screenshot."));return}const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="my-little-secret-"+String(p.nosis).replace(/[^0-9]/g,"")+".png";document.body.append(a);a.click();a.remove();notify("Kartu siap diunduh. Pastikan file tersimpan di perangkatmu.");setTimeout(()=>URL.revokeObjectURL(url),30000)},"image/png");
 }
 function celebrateSecret(){if(window.matchMedia("(prefers-reduced-motion: reduce)").matches)return;const host=document.createElement("div");host.className="secret-confetti";host.setAttribute("aria-hidden","true");for(let i=0;i<20;i++){const bit=document.createElement("i");bit.style.setProperty("--left",Math.random()*100+"%");bit.style.setProperty("--delay",Math.random()*.5+"s");bit.style.setProperty("--spin",(Math.random()*480-240)+"deg");host.append(bit)}$(".phone")?.append(host);setTimeout(()=>host.remove(),2300)}
-function recipient(){if(!current?.recipient){alreadyOpened();return}shell(4,"",'<div class="eyebrow">Your gift recipient</div><h1 class="headline">You’re Giving<br>a Gift to...</h1>'+art("bow","bow")+profile(current.recipient)+'<div class="secret-warning"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="15" rx="3"/><path d="m8 6 2-3h4l2 3"/><circle cx="12" cy="13.5" r="3.5"/></svg><div><strong>Jangan lupa screenshot!</strong><p>Hasil undian ini hanya ditampilkan sekali. Simpan screenshot atau unduh kartu sebelum menutup atau me-refresh halaman, ya. Rahasiakan hasilnya sampai Hari H.</p></div></div>'+helpCard()+btn("saveCard","Unduh kartu rahasia","green")+btn("exit","Saya sudah menyimpan hasil","secondary"));$("#saveCard").onclick=()=>{try{saveSecretCard(current.recipient)}catch{error(Error("Kartu belum berhasil dibuat. Coba lagi atau screenshot halaman ini."))}};celebrateSecret();$("#exit").onclick=async()=>{if(await confirmAction({title:"Sudah menyimpan kartu?",description:"Setelah keluar, hasil tidak dapat ditampilkan kembali. Pastikan screenshot atau file kartu sudah tersimpan.",accept:"Sudah, kembali ke awal"})){clearRetry(id);login()}}}
-function alreadyOpened(){shell(4,"opened-phone",art("gift","opened-gift")+'<div class="eyebrow">Your little secret is safe</div><h1 class="headline">Kartu sudah<br>dibuka!</h1><p class="desc">Hasil undian hanya ditampilkan satu kali saat kamu membuka scratch card. Cek kembali screenshot yang sudah kamu simpan, ya.</p>'+helpCard()+btn("exit","Kembali ke awal","secondary"));$("#exit").onclick=login}
+function recipient(){if(!current?.recipient){alreadyOpened();return}shell(4,"",'<div class="eyebrow">Your gift recipient</div><h1 class="headline">You’re Giving<br>a Gift to...</h1>'+art("bow","bow")+profile(current.recipient)+'<div class="secret-warning"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="15" rx="3"/><path d="m8 6 2-3h4l2 3"/><circle cx="12" cy="13.5" r="3.5"/></svg><div><strong>Jangan lupa screenshot!</strong><p>Hasil undian ini hanya ditampilkan sekali. Simpan screenshot atau unduh kartu sebelum menutup atau me-refresh halaman, ya. Rahasiakan hasilnya sampai Hari H.</p></div></div>'+helpCard()+btn("saveCard","Unduh kartu rahasia","green")+btn("exit","Saya sudah menyimpan hasil","secondary"));$("#saveCard").onclick=()=>{try{saveSecretCard(current.recipient)}catch{error(Error("Kartu belum berhasil dibuat. Coba lagi atau screenshot halaman ini."))}};celebrateSecret();$("#exit").onclick=async()=>{if(await confirmAction({title:"Sudah menyimpan kartu?",description:"Setelah keluar, hasil tidak dapat ditampilkan kembali. Pastikan screenshot atau file kartu sudah tersimpan.",accept:"Sudah, kembali ke awal"})){clearRetry(id);if(!demo)clearParticipantSession();login()}}}
+function alreadyOpened(){shell(4,"opened-phone",art("gift","opened-gift")+'<div class="eyebrow">Your little secret is safe</div><h1 class="headline">Kartu sudah<br>dibuka!</h1><p class="desc">Hasil undian hanya ditampilkan satu kali saat kamu membuka scratch card. Cek kembali screenshot yang sudah kamu simpan, ya.</p>'+helpCard()+btn("exit","Kembali ke awal","secondary"));$("#exit").onclick=()=>{if(!demo)clearParticipantSession();login()}}
 window.addEventListener("beforeunload",e=>{if(!admin&&current?.recipient){e.preventDefault();e.returnValue=""}});
 window.addEventListener("pageshow",e=>{if(e.persisted&&!admin&&current?.revealed)login()});
 function adminShell(body){clearInterval(timer);app.innerHTML='<section class="admin">'+body+'<div class="error" id="error" hidden role="alert"></div></section>'}
@@ -467,4 +509,4 @@ function parseCSV(text){text=text.replace(/^\uFEFF/,"");const first=text.split(/
 function exportRows(rows){const cols=["nosis","name","company","group","element","class","fosterFamily"];return [["Nomor Serdik pemberi","Nama pemberi","Perusahaan pemberi","Grup pemberi","Elemen pemberi","Kelas pemberi","Keluarga Asuh pemberi","Nomor Serdik penerima","Nama penerima","Perusahaan penerima","Grup penerima","Elemen penerima","Kelas penerima","Keluarga Asuh penerima","Konfirmasi","Scratch","Kategori","Request khusus"],...rows.map(x=>[...cols.map(k=>x.giver[k]),...cols.map(k=>x.recipient?.[k]??""),x.confirmed||"",x.revealed||"",x.category||"reguler",x.manualRequest?"Ya":"Tidak"])]}
 function download(name,rows){const q=v=>{let s=String(v??"");if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};const url=URL.createObjectURL(new Blob(["\uFEFF"+rows.map(r=>r.map(q).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download=name;document.body.append(a);a.click();a.remove();notify("Unduhan disiapkan: "+Math.max(0,rows.length-1)+" baris data.");setTimeout(()=>URL.revokeObjectURL(url),30000)}
 $("#mode").textContent=demo?"DEMO · DATA DUMMY":"";if(admin){document.querySelector(".top nav").hidden=false;if(demo){$("#demoLink").textContent="Keluar demo";$("#demoLink").href="/admin.html";document.querySelector('a[href="/admin.html"]').href="/admin.html?demo=1"}}else{document.querySelector(".top nav").remove()}
-if(admin){if(demo||token){adminShell("<p>Memuat dashboard...</p>");loadAdmin().catch(()=>{token="";sessionStorage.removeItem("santaV2Admin");adminLogin()})}else adminLogin()}else login();
+if(admin){if(demo||token){adminShell("<p>Memuat dashboard...</p>");loadAdmin().catch(()=>{token="";sessionStorage.removeItem("santaV2Admin");adminLogin()})}else adminLogin()}else if(demo){login()}else{const q=new URLSearchParams(location.search);if(q.has("code")||q.has("error"))handleTruthCallback();else if(participantToken){api("lookup").then(routeParticipant).catch(e=>{clearParticipantSession();login();error(e)})}else login()}
