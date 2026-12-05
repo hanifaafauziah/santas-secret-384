@@ -1,28 +1,15 @@
 <!doctype html>
-<html lang="id">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Santa’s Secret 384</title>
-<link rel="stylesheet" href="/style.css">
-<script src="/participant.js" defer></script>
-<main id="app">
-  <article class="phone">
-    <div class="content">
-      <h1 class="headline">Santa’s Secret</h1>
-      <p id="status" role="status">Memeriksa akses peserta…</p>
-      <a class="btn green" id="signin" href="/api/participant?action=login" hidden>Masuk dengan P3MDI Truth</a>
-      <section id="account" hidden>
-        <p class="small">Nomor Serdik Anda</p>
-        <p class="num" id="own-number"></p>
-        <button class="btn green" id="reveal" hidden>Buka kartu rahasia</button>
-        <section id="result" class="panel" hidden>
-          <h2>Nomor Serdik penerima</h2>
-          <p class="num" id="recipient-number"></p>
-          <p>Simpan nomor ini dan rahasiakan hasilnya.</p>
-        </section>
-        <button class="btn secondary" id="logout">Keluar dari Santa’s Secret</button>
-      </section>
-    </div>
-  </article>
-</main>
-</html>
+<html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Santa’s Secret</title><link rel="stylesheet" href="/style.css"><script src="/participant.js" defer></script>
+<main id="app"><article class="phone"><div class="content">
+<h1 class="headline">Santa’s Secret</h1><p class="sub">A Little Gift, A New Connection</p>
+<p id="status" role="status" aria-live="polite">Memeriksa akses peserta…</p>
+<a class="btn green" id="signin" href="/api/participant?action=login" hidden>Masuk dengan P3MDI Truth</a>
+<section id="account" hidden><p class="small" id="email"></p>
+<form id="lookup"><label class="inputlabel" for="nosis">Nomor Serdik</label><input class="fieldinput" id="nosis" inputmode="numeric" pattern="[0-9]{1,12}" maxlength="12" required placeholder="Contoh: 127"><button class="btn green">Lanjutkan</button></form>
+<p class="small">Gunakan nomor serdik milikmu sendiri. Identitas login, waktu dan hasil pembukaan dicatat oleh panitia.</p>
+<section class="panel" id="identity" hidden><h2 id="participant-name"></h2><p id="participant-detail"></p><button class="btn green" id="confirm">Ya, ini saya</button><button class="btn secondary" id="back">Bukan saya</button></section>
+<section id="scratch" hidden><h2>Your Little Secret</h2><p>Gosok kartu kejutan untuk membuka penerima kadomu.</p><div class="scratch"><div class="under">✦ Your little secret ✦</div><canvas id="foil" aria-label="Gosok kartu untuk membuka hadiah" style="touch-action:none"></canvas></div><p id="progress" class="small"></p><button class="btn green" id="reveal">Buka kartu kejutan</button></section>
+<section id="result" class="panel" hidden><p class="small">PENERIMA KADOMU</p><h2 id="recipient-name"></h2><p id="recipient-number"></p><p>Screenshot hasilnya dan jaga rahasia hingga hari-H!</p></section>
+<button class="btn secondary" id="logout">Keluar</button></section>
+</div></article></main></html>
