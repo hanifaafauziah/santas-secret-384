@@ -2,6 +2,9 @@
 
 const $ = selector => document.querySelector(selector);
 const app = $('#app');
+const isDemo = location.pathname === '/truth-demo.html';
+const apiPath = '/api/participant?' + (isDemo ? 'mode=demo&' : '');
+const demoNotice = isDemo ? '<div class="panel" role="note" style="margin:0 0 12px;padding:8px;color:#8a2632;font-weight:700">DEMO SSO · DATA DUMMY</div>' : '';
 
 const esc = value =>
   String(value ?? '').replace(/[&<>"']/g, ch => ({
@@ -113,7 +116,7 @@ function confirmAction({ title, description, accept = 'Lanjutkan' }) {
 }
 
 function retryStorageKey(nosis) {
-  return 'santaTruthPendingReveal:' + nosis;
+  return (isDemo ? 'santaTruthDemoPendingReveal:' : 'santaTruthPendingReveal:') + nosis;
 }
 
 function retryKey(nosis, create = false) {
@@ -174,7 +177,7 @@ function shell(step, theme, body) {
     '<article class="phone ' + theme + '">' +
     art('pine', 'branch') +
     art('pine', 'branch right') +
-    '<div class="content">' + body + '<div id="error" class="error" role="alert" hidden></div></div>' +
+    '<div class="content">' + demoNotice + body + '<div id="error" class="error" role="alert" hidden></div></div>' +
     art('gift', 'bottomart') +
     '<div class="steps" aria-label="Tahap ' + step + ' dari 4">' +
     Array.from({ length: 4 }, (_, i) => '<i class="' + (i === step - 1 ? 'on' : '') + '"></i>').join('') +
@@ -190,7 +193,7 @@ class ApiError extends Error {
 }
 
 async function api(action, headers = {}, method = 'POST') {
-  const response = await fetch('/api/participant?action=' + encodeURIComponent(action), {
+  const response = await fetch(apiPath + 'action=' + encodeURIComponent(action), {
     method,
     headers,
     cache: 'no-store'
@@ -243,7 +246,7 @@ function showSignIn(message, isError = false) {
     '<p class="sub">A Little Gift, A New Connection</p>' +
     '<h2 class="headline">Hello, Secret Santa!</h2>' +
     '<p id="status" class="desc" role="status" aria-live="polite">' + esc(message) + '</p>' +
-    '<a class="btn green" id="signin" href="/api/participant?action=login">Masuk dengan P3MDI Truth &nbsp; →</a>' +
+    '<a class="btn green" id="signin" href="' + apiPath + 'action=login">Masuk dengan P3MDI Truth &nbsp; →</a>' +
     '<p class="small">Gunakan akun P3MDI Truth (@p3md.sbm-itb.ac.id) milikmu sendiri.</p>' +
     helpCard()
   );

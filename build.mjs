@@ -7,6 +7,7 @@ mkdirSync('dist',{recursive:true});
 rmSync('dist/index.html',{force:true});
 for(const f of ['style.css','app.js','participant.html','participant.js'])copyFileSync('frontend/'+f,'dist/'+f);
 copyFileSync('frontend/index.html','dist/admin.html');
+copyFileSync('frontend/participant.html','dist/truth-demo.html');
 writeFileSync('dist/404.html','<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>404 — Not Found</title><body style="font-family:system-ui;display:grid;place-items:center;min-height:95vh;text-align:center"><main><h1>404 | Not Found</h1><p>Halaman peserta sementara tidak tersedia.</p></main></body></html>');
 console.log('Participant root stays closed. SSO page availability is controlled by the server.');
 
