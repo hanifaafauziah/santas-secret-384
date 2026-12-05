@@ -276,3 +276,4 @@
 .greenphone #accessible.green{background:#f5d698;border-color:#f5d698;color:#244b3e;font-weight:800}
 .greenphone #accessible.green:hover{background:#ffe9b6}
 @media(max-width:360px){.scratch-name{font-size:clamp(18px,6vw,24px)}.scratch .under{padding:14px 10px}}
+.phone [hidden]{display:none!important}
