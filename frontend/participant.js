@@ -1,96 +1,17 @@
-const statusMessage = document.querySelector('#status');
-const signin = document.querySelector('#signin');
-const account = document.querySelector('#account');
-const reveal = document.querySelector('#reveal');
-const logout = document.querySelector('#logout');
-const result = document.querySelector('#result');
-let revealKey;
-
-function showSignIn(message) {
-  account.hidden = true;
-  result.hidden = true;
-  document.querySelector('#recipient-number').textContent = '';
-  document.querySelector('#own-number').textContent = '';
-  revealKey = undefined;
-  signin.hidden = false;
-  statusMessage.textContent = message;
-}
-
-async function loadAccount() {
-  const error = new URLSearchParams(location.search).get('error');
-  if (error) history.replaceState(null, '', location.pathname);
-  statusMessage.textContent = 'Memeriksa akses peserta…';
-  try {
-    const response = await fetch('/api/participant');
-    if (response.status === 401) {
-      showSignIn(error === 'unlinked'
-        ? 'Akun Truth belum terhubung dengan daftar peserta. Hubungi panitia.'
-        : error === 'signin' ? 'Masuk belum berhasil. Silakan coba lagi.' : 'Masuk untuk melihat nomor Anda.');
-      return;
-    }
-    if (!response.ok) {
-      statusMessage.textContent = 'Akses peserta belum tersedia. Coba lagi nanti.';
-      return;
-    }
-    const data = await response.json();
-    signin.hidden = true;
-    account.hidden = false;
-    document.querySelector('#own-number').textContent = data.nosis;
-    reveal.hidden = !data.canReveal || data.revealed;
-    statusMessage.textContent = data.revealed
-      ? 'Kartu sudah dibuka.'
-      : data.canReveal ? 'Kartu rahasia siap dibuka.' : 'Undian belum dibuka. Muat ulang halaman saat acara dimulai.';
-  } catch {
-    statusMessage.textContent = 'Koneksi gagal. Silakan muat ulang halaman.';
-  }
-}
-
-reveal.onclick = async () => {
-  reveal.disabled = true;
-  revealKey ??= Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, '0')).join('');
-  try {
-    const response = await fetch('/api/participant?action=reveal', {
-      method: 'POST', headers: { 'X-Reveal-Key': revealKey }
-    });
-    if (response.status === 401) return showSignIn('Sesi berakhir. Silakan masuk kembali.');
-    if (response.status === 409) {
-      reveal.hidden = true;
-      statusMessage.textContent = 'Undian belum tersedia. Muat ulang halaman untuk memeriksa kembali.';
-      return;
-    }
-    if (!response.ok) throw new Error();
-    const data = await response.json();
-    if (data.recipientNumber) {
-      document.querySelector('#recipient-number').textContent = data.recipientNumber;
-      result.hidden = false;
-    }
-    reveal.hidden = true;
-    statusMessage.textContent = 'Kartu sudah dibuka.';
-  } catch {
-    statusMessage.textContent = 'Hasil belum diterima. Coba buka lagi tanpa memuat ulang halaman.';
-  } finally {
-    reveal.disabled = false;
-  }
-};
-
-logout.onclick = async () => {
-  logout.disabled = true;
-  try {
-    const response = await fetch('/api/participant?action=logout', { method: 'POST' });
-    if (!response.ok && response.status !== 401) throw new Error();
-    showSignIn('Anda sudah keluar dari Santa’s Secret.');
-  } catch {
-    statusMessage.textContent = 'Gagal keluar. Silakan coba lagi.';
-  } finally {
-    logout.disabled = false;
-  }
-};
-
-window.addEventListener('pagehide', () => {
-  result.hidden = true;
-  document.querySelector('#recipient-number').textContent = '';
-});
-window.addEventListener('pageshow', event => {
-  if (event.persisted) location.reload();
-});
-loadAccount();
+'use strict';
+const $=id=>document.getElementById(id);
+let target='',retryKey='',busy=false,person=null;
+const messages={closed:'Undian belum dibuka panitia.',account_used:'Akun Truth ini sudah digunakan untuk membuka nomor serdik lain.',already_opened:'Kartu nomor serdik ini sudah dibuka. Hubungi panitia jika perlu bantuan.',not_found:'Nomor serdik tidak ditemukan.',pairing_invalid:'Pasangan sedang diperiksa panitia.',invalid:'Nomor serdik tidak valid.',identity:'Email P3MD terverifikasi tidak tersedia. Hubungi panitia.',signin:'Silakan masuk kembali.',unavailable:'Layanan belum tersedia.'};
+function say(s){$('status').textContent=s}
+function screen(which){for(const id of ['lookup','identity','scratch','result'])$(id).hidden=id!==which}
+function signIn(s){$('account').hidden=true;$('signin').hidden=false;$('recipient-name').textContent='';$('recipient-number').textContent='';target=retryKey='';person=null;say(s)}
+async function api(action,headers={},method='POST'){const r=await fetch('/api/participant?action='+encodeURIComponent(action),{method,headers,cache:'no-store'});const d=await r.json();if(r.status===401){signIn(messages.signin);throw Error(messages.signin)}if(!r.ok||d.error)throw Error(messages[d.error]||messages.unavailable);return d}
+async function load(){const q=new URLSearchParams(location.search).get('error');if(q)history.replaceState(null,'',location.pathname);try{const d=await api('me',{},'GET');$('signin').hidden=true;$('account').hidden=false;$('email').textContent=d.email;screen('lookup');$('nosis').value=d.openedNosis||'';say(d.canReveal?'Masukkan nomor serdik milikmu.':messages.closed)}catch(e){signIn(messages[q]||e.message||messages.unavailable)}}
+$('lookup').onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;try{target=$('nosis').value.trim();retryKey='';const d=await api('lookup',{'X-Serdik':target});person=d.self;$('participant-name').textContent=person.name;$('participant-detail').textContent='Serdik '+person.nosis+' · '+(person.company||'');screen('identity');say('Pastikan identitas ini milikmu.')}catch(e){say(e.message)}finally{busy=false}};
+$('back').onclick=()=>{screen('lookup');target=retryKey='';person=null};
+$('confirm').onclick=()=>{if(!person)return;screen('scratch');say('Siap membuka kartu?');initScratch()};
+function initScratch(){const cv=$('foil'),ctx=cv.getContext('2d',{willReadFrequently:true});cv.width=600;cv.height=330;cv.hidden=false;const g=ctx.createLinearGradient(0,0,600,330);g.addColorStop(0,'#c69b46');g.addColorStop(.5,'#ffe7ab');g.addColorStop(1,'#c69b46');ctx.fillStyle=g;ctx.fillRect(0,0,600,330);ctx.fillStyle='#96343b';ctx.textAlign='center';ctx.font='bold 43px Georgia';ctx.fillText('✦ Gosok di sini! ✦',300,168);$('progress').textContent='0% terbuka';let down=false,last=null;function scratch(e){if(!down||busy)return;const b=cv.getBoundingClientRect(),x=(e.clientX-b.left)*600/b.width,y=(e.clientY-b.top)*330/b.height;ctx.globalCompositeOperation='destination-out';ctx.lineWidth=60;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(last?.x??x,last?.y??y);ctx.lineTo(x+.01,y);ctx.stroke();last={x,y};const a=ctx.getImageData(0,0,600,330).data;let n=0,clear=0;for(let i=3;i<a.length;i+=64){n++;if(a[i]<20)clear++}const pct=Math.min(100,Math.round(clear/n/0.55*100));$('progress').textContent=pct+'% terbuka';if(pct===100){down=false;openCard()}}cv.onpointerdown=e=>{down=true;last=null;cv.setPointerCapture(e.pointerId);scratch(e)};cv.onpointermove=scratch;cv.onpointerup=cv.onpointercancel=()=>{down=false;last=null}}
+async function openCard(){if(busy||!target)return;busy=true;$('reveal').disabled=true;retryKey ||= Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');try{const d=await api('reveal',{'X-Serdik':target,'X-Reveal-Key':retryKey});if(!d.recipient)throw Error(messages.already_opened);$('recipient-name').textContent=d.recipient.name;$('recipient-number').textContent='Serdik '+d.recipient.nosis;screen('result');say('Kartu berhasil dibuka!')}catch(e){say(e.message)}finally{busy=false;$('reveal').disabled=false}}
+$('reveal').onclick=openCard;
+$('logout').onclick=async()=>{if(busy)return;busy=true;try{await api('logout');signIn('Kamu sudah keluar.')}catch(e){say(e.message)}finally{busy=false}};
+window.addEventListener('pagehide',()=>{$('result').hidden=true;$('recipient-name').textContent='';$('recipient-number').textContent=''});window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});load();
