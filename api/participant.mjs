@@ -32,13 +32,19 @@ function readFlow(value, secret) {
 
 async function rpc(name, args) {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const headers = { apikey: key, 'Content-Type': 'application/json' };
+  if (!key.startsWith('sb_secret_')) headers.Authorization = 'Bearer ' + key;
   const response = await fetch(new URL('/rest/v1/rpc/' + name, process.env.SUPABASE_URL), {
     method: 'POST',
-    headers: { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify(args),
     signal: AbortSignal.timeout(10000)
   });
-  if (!response.ok) throw new Error('Participant storage unavailable');
+  if (!response.ok) {
+    const error = new Error('Participant storage unavailable');
+    error.safeStatus = response.status;
+    throw error;
+  }
   return response.json();
 }
 
@@ -55,7 +61,12 @@ export async function participantHandler(req, res, forcedOperation) {
   };
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('Referrer-Policy', 'no-referrer');
-  let operation, demo = false, page = '/participant.html';
+  let operation, demo = false, page = '/participant.html', stage = 'configuration';
+  function diagnostic(reason, error) {
+    const allowed = ['invalid_client','invalid_grant','invalid_request','access_denied','unauthorized_client','unsupported_grant_type','server_error','temporarily_unavailable','OAUTH_INVALID_RESPONSE','OAUTH_JWT_CLAIM_COMPARISON','OAUTH_JWT_TIMESTAMP_CHECK','OAUTH_UNSUPPORTED_OPERATION','OAUTH_JWT_INVALID','OAUTH_RESPONSE_IS_NOT_CONFORM','OAUTH_AUTHORIZATION_RESPONSE_ERROR','OAUTH_RESPONSE_BODY_ERROR','ERR_JOSE_ALG_NOT_ALLOWED','ERR_JWS_SIGNATURE_VERIFICATION_FAILED','ERR_JWKS_NO_MATCHING_KEY'];
+    const code = [error?.error,error?.code,error?.cause?.code].find(v=>allowed.includes(v)) || 'unspecified';
+    console.warn(JSON.stringify({event:'truth_sso_failure',mode:demo?'demo':'production',stage,reason,code,httpStatus:Number.isInteger(error?.safeStatus)?error.safeStatus:undefined}));
+  }
   const enabled = isDemo => isDemo ? process.env.SANTA_DEMO_ENABLED === 'true' : process.env.SANTA_PARTICIPANTS_ENABLED === 'true';
   try {
     const origin = new URL(process.env.SANTA_ORIGIN).origin;
@@ -65,8 +76,12 @@ export async function participantHandler(req, res, forcedOperation) {
     const cookies = new Map((req.headers.cookie ?? '').split(/;\s*/).map(part => part.split('=')));
     let flow;
     if (operation === 'callback' && forcedOperation) {
+      stage = 'flow_cookie';
       flow = readFlow(cookies.get(flowCookie), process.env.SANTA_FLOW_SECRET ?? '');
-      if (!flow || !['demo','production'].includes(flow.mode)) return redirect('/participant.html?error=signin');
+      if (!flow || !['demo','production'].includes(flow.mode)) {
+        diagnostic(cookies.has(flowCookie)?'invalid_or_expired':'missing');
+        return redirect(process.env.SANTA_PARTICIPANTS_ENABLED !== 'true' && process.env.SANTA_DEMO_ENABLED === 'true' ? '/truth-demo.html?error=flow_expired' : '/participant.html?error=flow_expired');
+      }
       demo = flow.mode === 'demo';
     }
     page = demo ? '/truth-demo.html' : '/participant.html';
@@ -88,6 +103,11 @@ export async function participantHandler(req, res, forcedOperation) {
     const session = cookies.get(sessionCookie);
     const callback = origin + '/api/truth-callback';
     if (operation === 'login') {
+      if (demo) {
+        stage = 'storage_probe';
+        await rpc(participantRpc, { operation: 'me', session_hash: hash(randomBytes(32).toString('hex')) });
+      }
+      stage = 'discovery';
       const config = await provider(issuer, id, secret);
       const flow = {
         mode: demo ? 'demo' : 'production',
@@ -108,13 +128,16 @@ export async function participantHandler(req, res, forcedOperation) {
     if (operation === 'callback' && forcedOperation) {
       res.setHeader('Set-Cookie', cookie(flowCookie, '', 0));
       if (!flow) return redirect(page + '?error=signin');
+      stage = 'discovery';
       const config = await provider(issuer, id, secret);
+      stage = 'token_exchange';
       const tokens = await oidc.authorizationCodeGrant(config, new URL(callback + url.search), {
         pkceCodeVerifier: flow.verifier, expectedState: flow.state, expectedNonce: flow.nonce,
         idTokenExpected: true
       });
       const claims = tokens.claims();
-      if (!claims?.sub || !claims.iss) return redirect(page + '?error=signin');
+      stage = 'identity_claims';
+      if (!claims?.sub || !claims.iss) { diagnostic('missing_subject_or_issuer'); return redirect(page + '?error=identity'); }
       let email = claims.email;
       let emailVerified = claims.email_verified === true;
       if (!email || !emailVerified) {
@@ -122,12 +145,14 @@ export async function participantHandler(req, res, forcedOperation) {
           const info = await oidc.fetchUserInfo(config, tokens.access_token, claims.sub);
           email = info.email;
           emailVerified = info.email_verified === true;
-        } catch { return redirect(page + '?error=identity'); }
+        } catch (error) { diagnostic('userinfo_failed',error); return redirect(page + '?error=identity'); }
       }
       if (!emailVerified || typeof email !== 'string' ||
           !/^[^\s@]+@p3md\.sbm-itb\.ac\.id$/i.test(email)) {
+        diagnostic(emailVerified?'domain_not_allowed':'email_not_verified');
         return redirect(page + '?error=identity');
       }
+      stage = 'session_storage';
       const newSession = randomBytes(32).toString('hex');
       if (tokenPattern.test(session ?? '')) {
         await rpc(participantRpc, { operation: 'logout', session_hash: hash(session) });
@@ -155,8 +180,10 @@ export async function participantHandler(req, res, forcedOperation) {
     if (!result) return send(401, { error: 'signin' });
     if (operation === 'logout') res.setHeader('Set-Cookie', cookie(sessionCookie, '', 0));
     return send(result.error ? (['closed','account_used','already_opened','pairing_invalid'].includes(result.error) ? 409 : 400) : 200, result);
-  } catch {
-    if (operation === 'callback') return redirect(page + '?error=signin');
+  } catch (error) {
+    diagnostic('exception',error);
+    const reason = stage === 'storage_probe' || stage === 'session_storage' ? 'storage_error' : stage === 'token_exchange' ? 'token_error' : stage === 'flow_cookie' ? 'flow_expired' : 'unavailable';
+    if (operation === 'callback' || operation === 'login') return redirect(page + '?error=' + reason);
     return send(503, { error: 'unavailable' });
   }
 }

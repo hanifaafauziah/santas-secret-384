@@ -43,6 +43,9 @@ const messages = {
   invalid: 'Nomor serdik tidak valid.',
   identity: 'Email P3MD terverifikasi tidak tersedia. Hubungi panitia.',
   signin: 'Silakan masuk kembali.',
+  flow_expired: 'Sesi login tidak ditemukan atau kedaluwarsa. Buka demo di tab yang sama dan coba login lagi.',
+  token_error: 'Truth belum berhasil memvalidasi kode login (SSO-02). Hubungi panitia.',
+  storage_error: 'Koneksi penyimpanan sesi belum berhasil (SSO-03). Hubungi panitia.',
   unavailable: 'Layanan belum tersedia.'
 };
 
