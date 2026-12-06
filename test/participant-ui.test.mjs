@@ -52,6 +52,7 @@ function createFakeDom({ canvasAlpha = 255 } = {}) {
       if (this === appEl) {
         elements.clear();
         elements.set('app', appEl);
+        elements.set('error', errorEl);
       }
       const tagRe = /<([a-z0-9-]+)([^>]*)>([^<]*)/gi;
       let m;
@@ -148,6 +149,11 @@ function createFakeDom({ canvasAlpha = 255 } = {}) {
   const appEl = new FakeElement('main');
   appEl._attrs.id = 'app';
   elements.set('app', appEl);
+
+  const errorEl = new FakeElement('aside');
+  errorEl._attrs.id = 'error';
+  errorEl.hidden = true;
+  elements.set('error', errorEl);
 
   const bodyEl = new FakeElement('body');
   const phoneProxy = new FakeElement('article');
@@ -248,7 +254,7 @@ test('participant.html complies with strict script-src CSP and defines SVG sprit
   }
 });
 
-test('shows Truth sign-in when unauthenticated and reports identity errors', async () => {
+test('shows Truth sign-in when unauthenticated and reports identity and serdik_missing errors', async () => {
   const env = await runParticipantScript({
     url: 'https://santa.example/participant.html?error=identity',
     fetchImpl: async () => ({ status: 401, ok: false, json: async () => ({ error: 'signin' }) })
@@ -257,7 +263,13 @@ test('shows Truth sign-in when unauthenticated and reports identity errors', asy
   assert.ok(signin);
   assert.equal(signin.getAttribute('href'), '/api/participant?action=login');
   assert.deepEqual(env.replacedUrls, ['/participant.html']);
-  assert.match(env.dom.elements.get('error').textContent, /Email P3MD terverifikasi/);
+  assert.match(env.dom.elements.get('error').textContent, /Email akun Truth belum tersedia/);
+
+  const missingEnv = await runParticipantScript({
+    url: 'https://santa.example/participant.html?error=serdik_missing',
+    fetchImpl: async () => ({ status: 401, ok: false, json: async () => ({ error: 'signin' }) })
+  });
+  assert.match(missingEnv.dom.elements.get('error').textContent, /Nomor serdik tidak ditemukan pada akun P3MDI Truth ini/);
 });
 
 test('keeps participant page closed when backend returns 503', async () => {
@@ -266,10 +278,10 @@ test('keeps participant page closed when backend returns 503', async () => {
   });
   assert.equal(env.dom.elements.get('signin'), undefined);
   assert.equal(env.dom.elements.get('lookup'), undefined);
-  assert.match(env.dom.elements.get('status').textContent, /Undian belum dibuka panitia/);
+  assert.match(env.dom.elements.get('error').textContent, /Undian belum dibuka panitia/);
 });
 
-test('full lookup, identity confirm, scratch reveal, full PNG card download, logout, and pagehide scrub', async () => {
+test('production auto-resolves Step 2 from SSO without serdik input, reveals without X-Serdik, downloads card, and scrubs on pagehide', async () => {
   const calls = [];
   const recipientProfile = {
     nosis: '286',
@@ -280,27 +292,37 @@ test('full lookup, identity confirm, scratch reveal, full PNG card download, log
     class: 'H',
     fosterFamily: 3
   };
+  const selfProfile = {
+    nosis: '127',
+    name: 'Andi Wijaya',
+    company: 'PT Energi',
+    group: '1',
+    element: '3',
+    class: 'A',
+    fosterFamily: 1
+  };
   const env = await runParticipantScript({
     fetchImpl: async (url, init = {}) => {
       calls.push({ url, method: init.method || 'GET', headers: init.headers || {} });
       if (url === '/api/participant?action=me') {
-        return { status: 200, ok: true, json: async () => ({ email: 'peserta@p3md.sbm-itb.ac.id', canReveal: true, openedNosis: null }) };
-      }
-      if (url === '/api/participant?action=lookup') {
-        assert.equal(init.headers['X-Serdik'], '127');
         return {
           status: 200,
           ok: true,
           json: async () => ({
-            self: { nosis: '127', name: 'Andi Wijaya', company: 'PT Energi', group: '1', element: '3', class: 'A', fosterFamily: 1 },
-            canReveal: true
+            email: 'peserta@p3md.sbm-itb.ac.id',
+            nosis: '127',
+            self: selfProfile,
+            canReveal: true,
+            alreadyOpened: false,
+            notFound: false,
+            openedNosis: null
           })
         };
       }
       if (url === '/api/participant?action=reveal') {
-        assert.equal(init.headers['X-Serdik'], '127');
+        assert.equal(init.headers['X-Serdik'], undefined);
         assert.match(init.headers['X-Reveal-Key'], /^[a-f0-9]{64}$/);
-        return { status: 200, ok: true, json: async () => ({ self: { nosis: '127' }, recipient: recipientProfile }) };
+        return { status: 200, ok: true, json: async () => ({ self: selfProfile, recipient: recipientProfile }) };
       }
       if (url === '/api/participant?action=logout') {
         return { status: 200, ok: true, json: async () => ({ signedOut: true }) };
@@ -309,11 +331,10 @@ test('full lookup, identity confirm, scratch reveal, full PNG card download, log
     }
   });
 
+  assert.equal(env.dom.elements.get('lookup'), undefined);
+  assert.equal(env.dom.elements.get('nosis'), undefined);
+  assert.equal(env.dom.elements.get('back'), undefined);
   assert.equal(env.dom.elements.get('email').textContent, 'peserta@p3md.sbm-itb.ac.id');
-  env.dom.elements.get('nosis').value = '127';
-  env.dom.elements.get('lookup').onsubmit({ preventDefault() {} });
-  await env.flush();
-
   assert.match(env.dom.elements.get('app').innerHTML, /Andi Wijaya/);
   assert.match(env.dom.elements.get('app').innerHTML, /Meteor/);
 
@@ -330,6 +351,7 @@ test('full lookup, identity confirm, scratch reveal, full PNG card download, log
   assert.match(storedKey, /^[a-f0-9]{64}$/);
 
   accessible.click();
+  assert.equal(env.dom.elements.get('backLookup'), undefined);
   assert.match(env.dom.elements.get('app').innerHTML, /Budi Santoso/);
   assert.match(env.dom.elements.get('app').innerHTML, /Bulan/);
 
@@ -355,19 +377,29 @@ test('full lookup, identity confirm, scratch reveal, full PNG card download, log
   assert.ok(env.dom.elements.get('signin'));
 });
 
-test('pointer scratch triggers reveal and transient failure reuses exact X-Reveal-Key', async () => {
+test('pointer scratch triggers reveal and transient failure reuses exact X-Reveal-Key without X-Serdik', async () => {
   const revealKeys = [];
   let attempt = 0;
   const env = await runParticipantScript({
     canvasAlpha: 0,
     fetchImpl: async (url, init = {}) => {
       if (url === '/api/participant?action=me') {
-        return { status: 200, ok: true, json: async () => ({ email: 'peserta@p3md.sbm-itb.ac.id', canReveal: true, openedNosis: null }) };
-      }
-      if (url === '/api/participant?action=lookup') {
-        return { status: 200, ok: true, json: async () => ({ self: { nosis: '055', name: 'Sari', company: 'PT A', group: '2', element: '1', class: 'B', fosterFamily: 2 }, canReveal: true }) };
+        return {
+          status: 200,
+          ok: true,
+          json: async () => ({
+            email: 'peserta@p3md.sbm-itb.ac.id',
+            nosis: '055',
+            self: { nosis: '055', name: 'Sari', company: 'PT A', group: '2', element: '1', class: 'B', fosterFamily: 2 },
+            canReveal: true,
+            alreadyOpened: false,
+            notFound: false,
+            openedNosis: null
+          })
+        };
       }
       if (url === '/api/participant?action=reveal') {
+        assert.equal(init.headers['X-Serdik'], undefined);
         revealKeys.push(init.headers['X-Reveal-Key']);
         attempt++;
         if (attempt === 1) return { status: 503, ok: false, json: async () => ({ error: 'unavailable' }) };
@@ -377,9 +409,6 @@ test('pointer scratch triggers reveal and transient failure reuses exact X-Revea
     }
   });
 
-  env.dom.elements.get('nosis').value = '055';
-  env.dom.elements.get('lookup').onsubmit({ preventDefault() {} });
-  await env.flush();
   env.dom.elements.get('confirm').click();
 
   env.dom.elements.get('foil').onpointerdown({ clientX: 50, clientY: 50, pointerId: 1 });
@@ -399,10 +428,22 @@ test('recovers revealed recipient on reload within retry window or shows already
     initialStorage: { 'santaTruthPendingReveal:012': storedKey },
     fetchImpl: async (url, init = {}) => {
       if (url === '/api/participant?action=me') {
-        return { status: 200, ok: true, json: async () => ({ email: 'peserta@p3md.sbm-itb.ac.id', canReveal: true, openedNosis: '012' }) };
+        return {
+          status: 200,
+          ok: true,
+          json: async () => ({
+            email: 'peserta@p3md.sbm-itb.ac.id',
+            nosis: '012',
+            self: { nosis: '012', name: 'Sinta', company: 'PT A', group: '1', element: '1', class: 'A', fosterFamily: 1 },
+            canReveal: true,
+            alreadyOpened: true,
+            notFound: false,
+            openedNosis: '012'
+          })
+        };
       }
       if (url === '/api/participant?action=reveal') {
-        assert.equal(init.headers['X-Serdik'], '012');
+        assert.equal(init.headers['X-Serdik'], undefined);
         assert.equal(init.headers['X-Reveal-Key'], storedKey);
         return {
           status: 200,
@@ -414,25 +455,140 @@ test('recovers revealed recipient on reload within retry window or shows already
     }
   });
   assert.match(recovered.dom.elements.get('app').innerHTML, /Rina/);
+  assert.equal(recovered.dom.elements.get('backLookup'), undefined);
 
   const expired = await runParticipantScript({
     initialStorage: { 'santaTruthPendingReveal:012': storedKey },
     fetchImpl: async url => {
       if (url === '/api/participant?action=me') {
-        return { status: 200, ok: true, json: async () => ({ email: 'peserta@p3md.sbm-itb.ac.id', canReveal: true, openedNosis: '012' }) };
+        return {
+          status: 200,
+          ok: true,
+          json: async () => ({
+            email: 'peserta@p3md.sbm-itb.ac.id',
+            nosis: '012',
+            self: { nosis: '012', name: 'Sinta', company: 'PT A', group: '1', element: '1', class: 'A', fosterFamily: 1 },
+            canReveal: true,
+            alreadyOpened: true,
+            notFound: false,
+            openedNosis: '012'
+          })
+        };
       }
       if (url === '/api/participant?action=reveal') {
-        return { status: 409, ok: false, json: async () => ({ error: 'already_opened' }) };
-      }
-      if (url === '/api/participant?action=lookup') {
         return { status: 409, ok: false, json: async () => ({ error: 'already_opened' }) };
       }
       throw new Error('Unexpected fetch: ' + url);
     }
   });
   assert.equal(expired.sessionStorage.getItem('santaTruthPendingReveal:012'), null);
-  assert.equal(expired.dom.elements.get('nosis').value, '012');
-  expired.dom.elements.get('lookup').onsubmit({ preventDefault() {} });
-  await expired.flush();
+  assert.equal(expired.dom.elements.get('lookup'), undefined);
+  assert.equal(expired.dom.elements.get('backLookup'), undefined);
   assert.match(expired.dom.elements.get('status').textContent, /ditampilkan satu kali/);
+});
+
+test('handles closed and notFound production states without serdik input', async () => {
+  const closed = await runParticipantScript({
+    fetchImpl: async url => {
+      if (url === '/api/participant?action=me') {
+        return {
+          status: 200,
+          ok: true,
+          json: async () => ({
+            email: 'peserta@p3md.sbm-itb.ac.id',
+            nosis: '322',
+            self: { nosis: '322', name: 'Havergal', company: 'PT X', group: '1', element: '1', class: 'A', fosterFamily: 1 },
+            canReveal: false,
+            alreadyOpened: false,
+            notFound: false
+          })
+        };
+      }
+      throw new Error('Unexpected fetch: ' + url);
+    }
+  });
+  assert.equal(closed.dom.elements.get('lookup'), undefined);
+  assert.match(closed.dom.elements.get('status').textContent, /Undian belum dibuka panitia/);
+  assert.ok(closed.dom.elements.get('logout'));
+
+  const notFound = await runParticipantScript({
+    fetchImpl: async url => {
+      if (url === '/api/participant?action=me') {
+        return {
+          status: 200,
+          ok: true,
+          json: async () => ({
+            email: 'peserta@p3md.sbm-itb.ac.id',
+            nosis: '999',
+            self: null,
+            canReveal: true,
+            alreadyOpened: false,
+            notFound: true
+          })
+        };
+      }
+      throw new Error('Unexpected fetch: ' + url);
+    }
+  });
+  assert.equal(notFound.dom.elements.get('lookup'), undefined);
+  assert.match(notFound.dom.elements.get('status').textContent, /999 tidak ditemukan di daftar peserta/);
+  assert.ok(notFound.dom.elements.get('logout'));
+});
+
+test('truth-demo supports hybrid auto-resolved Step 2 with optional manual override and fallback lookup', async () => {
+  const autoDemo = await runParticipantScript({
+    url: 'https://santa.example/truth-demo.html',
+    fetchImpl: async (url, init = {}) => {
+      if (url === '/api/participant?mode=demo&action=me') {
+        return {
+          status: 200,
+          ok: true,
+          json: async () => ({
+            email: 'demo@example.com',
+            nosis: '322',
+            self: { nosis: '322', name: 'Peserta Demo 322', company: 'PT Contoh', group: '2', element: '3', class: 'H', fosterFamily: '1' },
+            canReveal: true,
+            alreadyOpened: false,
+            demo: true
+          })
+        };
+      }
+      if (url === '/api/participant?mode=demo&action=lookup') {
+        assert.equal(init.headers['X-Serdik'], '127');
+        return {
+          status: 200,
+          ok: true,
+          json: async () => ({
+            self: { nosis: '127', name: 'Peserta Demo 127', company: 'PT Contoh', group: '2', element: '3', class: 'H', fosterFamily: '1' },
+            canReveal: true,
+            demo: true
+          })
+        };
+      }
+      throw new Error('Unexpected fetch: ' + url);
+    }
+  });
+  assert.match(autoDemo.dom.elements.get('app').innerHTML, /Peserta Demo 322/);
+  assert.ok(autoDemo.dom.elements.get('back'));
+  autoDemo.dom.elements.get('back').click();
+  assert.ok(autoDemo.dom.elements.get('lookup'));
+  autoDemo.dom.elements.get('nosis').value = '127';
+  autoDemo.dom.elements.get('lookup').onsubmit({ preventDefault() {} });
+  await autoDemo.flush();
+  assert.match(autoDemo.dom.elements.get('app').innerHTML, /Peserta Demo 127/);
+
+  const fallbackDemo = await runParticipantScript({
+    url: 'https://santa.example/truth-demo.html',
+    fetchImpl: async url => {
+      if (url === '/api/participant?mode=demo&action=me') {
+        return {
+          status: 200,
+          ok: true,
+          json: async () => ({ email: 'admin@example.com', nosis: null, self: null, canReveal: true, alreadyOpened: false, demo: true })
+        };
+      }
+      throw new Error('Unexpected fetch: ' + url);
+    }
+  });
+  assert.ok(fallbackDemo.dom.elements.get('lookup'));
 });

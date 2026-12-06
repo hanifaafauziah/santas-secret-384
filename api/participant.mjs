@@ -48,6 +48,12 @@ async function rpc(name, args) {
   return response.json();
 }
 
+export function parseSerdikFromName(value) {
+  if (typeof value !== 'string') return null;
+  const match = value.trim().match(/^serdik\s+([0-9]{1,12})$/i);
+  return match ? match[1] : null;
+}
+
 export async function participantHandler(req, res, forcedOperation) {
   const send = (status, body) => {
     res.statusCode = status;
@@ -120,7 +126,7 @@ export async function participantHandler(req, res, forcedOperation) {
       const signature = createHmac('sha256', flowSecret).update(encoded).digest('hex');
       res.setHeader('Set-Cookie', cookie(flowCookie, encoded + '.' + signature, 600));
       return redirect(oidc.buildAuthorizationUrl(config, {
-        redirect_uri: callback, scope: 'openid email', state: flow.state, nonce: flow.nonce,
+        redirect_uri: callback, scope: 'openid profile email', state: flow.state, nonce: flow.nonce,
         code_challenge: await oidc.calculatePKCECodeChallenge(flow.verifier),
         code_challenge_method: 'S256'
       }).href);
@@ -138,19 +144,25 @@ export async function participantHandler(req, res, forcedOperation) {
       const claims = tokens.claims();
       stage = 'identity_claims';
       if (!claims?.sub || !claims.iss) { diagnostic('missing_subject_or_issuer'); return redirect(page + '?error=identity'); }
-      // The signed ID token or subject-bound UserInfo supplies the registered email.
-      // Email ownership verification is a separate property; it is not our authorization key.
+      // The signed ID token or subject-bound UserInfo supplies the registered email and profile name.
       const validEmail = value => typeof value === 'string' && value.length <= 254 && /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(value);
       let email = claims.email;
-      if (!validEmail(email)) {
+      let name = claims.name ?? claims.given_name;
+      if (!validEmail(email) || !parseSerdikFromName(name)) {
         try {
           const info = await oidc.fetchUserInfo(config, tokens.access_token, claims.sub);
-          email = info.email;
+          if (!validEmail(email)) email = info.email;
+          if (!parseSerdikFromName(name)) name = info.name ?? info.given_name;
         } catch (error) { diagnostic('userinfo_failed',error); return redirect(page + '?error=identity'); }
       }
       if (!validEmail(email)) {
         diagnostic('registered_email_missing_or_invalid');
         return redirect(page + '?error=identity');
+      }
+      const nosis = parseSerdikFromName(name);
+      if (!demo && !nosis) {
+        diagnostic('serdik_claim_missing_or_invalid');
+        return redirect(page + '?error=serdik_missing');
       }
       stage = 'session_storage';
       const newSession = randomBytes(32).toString('hex');
@@ -158,7 +170,7 @@ export async function participantHandler(req, res, forcedOperation) {
         await rpc(participantRpc, { operation: 'logout', session_hash: hash(session) });
       }
       const linked = await rpc(loginRpc, {
-        identity_issuer: claims.iss, identity_subject: claims.sub, identity_email: email.toLowerCase(), session_hash: hash(newSession)
+        identity_issuer: claims.iss, identity_subject: claims.sub, identity_email: email.toLowerCase(), session_hash: hash(newSession), identity_nosis: nosis
       });
       res.setHeader('Set-Cookie', [cookie(flowCookie, '', 0), cookie(sessionCookie, linked ? newSession : '', linked ? 7200 : 0)]);
       return redirect(page + (linked ? '' : '?error=identity'));
@@ -166,10 +178,12 @@ export async function participantHandler(req, res, forcedOperation) {
     if (!['me', 'lookup', 'reveal', 'logout'].includes(operation)) return send(404, { error: 'unknown' });
     if (!tokenPattern.test(session ?? '')) return send(401, { error: 'signin' });
     const args = { operation, session_hash: hash(session) };
-    if (operation === 'lookup' || operation === 'reveal') {
+    if (demo && (operation === 'lookup' || operation === 'reveal')) {
       const target = req.headers['x-serdik'];
-      if (typeof target !== 'string' || !/^[0-9]{1,12}$/.test(target)) return send(400, { error: 'invalid' });
-      args.target_nosis = target;
+      if (target !== undefined) {
+        if (typeof target !== 'string' || !/^[0-9]{1,12}$/.test(target)) return send(400, { error: 'invalid' });
+        args.target_nosis = target;
+      }
     }
     if (operation === 'reveal') {
       const retryKey = req.headers['x-reveal-key'];
