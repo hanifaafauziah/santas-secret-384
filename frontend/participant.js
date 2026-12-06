@@ -41,6 +41,7 @@ const messages = {
   not_found: 'Nomor serdik tidak ditemukan.',
   pairing_invalid: 'Pasangan sedang diperiksa panitia.',
   invalid: 'Nomor serdik tidak valid.',
+  serdik_missing: 'Nomor serdik tidak ditemukan pada akun P3MDI Truth ini. Hubungi panitia.',
   identity: 'Email akun Truth belum tersedia atau tidak valid. Hubungi panitia.',
   signin: 'Silakan masuk kembali.',
   flow_expired: 'Sesi login tidak ditemukan atau kedaluwarsa. Buka demo di tab yang sama dan coba login lagi.',
@@ -347,6 +348,44 @@ function showLookup(prefill = '', statusMessage = '') {
   $('#logout').onclick = () => void performLogout(false);
 }
 
+function showClosed(nosis = '') {
+  person = null;
+  currentRecipient = null;
+  shell(
+    1,
+    '',
+    art('village', 'village') +
+    '<h1 class="brand">Santa’s<br>Secret</h1>' +
+    '<p class="sub">A Little Gift, A New Connection</p>' +
+    '<p class="small" id="email">' + esc(userEmail) + '</p>' +
+    '<p id="status" class="desc" role="status" aria-live="polite">' + esc(messages.closed) + '</p>' +
+    '<button class="btn secondary" id="reloadBtn" type="button">Muat ulang halaman</button>' +
+    '<button class="btn secondary" id="logout" type="button">Keluar</button>' +
+    helpCard(nosis)
+  );
+  $('#reloadBtn').onclick = () => location.reload();
+  $('#logout').onclick = () => void performLogout(false);
+}
+
+function showNotFound(nosis = '') {
+  person = null;
+  currentRecipient = null;
+  shell(
+    1,
+    '',
+    art('village', 'village') +
+    '<h1 class="brand">Santa’s<br>Secret</h1>' +
+    '<p class="sub">A Little Gift, A New Connection</p>' +
+    '<p class="small" id="email">' + esc(userEmail) + '</p>' +
+    '<p id="status" class="desc" role="status" aria-live="polite">' +
+    'Nomor serdik ' + esc(nosis) + ' tidak ditemukan di daftar peserta. Hubungi panitia.' +
+    '</p>' +
+    '<button class="btn secondary" id="logout" type="button">Keluar</button>' +
+    helpCard(nosis)
+  );
+  $('#logout').onclick = () => void performLogout(false);
+}
+
 function showIdentity(selfProfile) {
   person = selfProfile;
   currentRecipient = null;
@@ -355,26 +394,33 @@ function showIdentity(selfProfile) {
     '',
     '<div class="eyebrow">Konfirmasi data diri</div>' +
     '<h1 class="headline">Is This You?</h1>' +
+    (userEmail ? '<p class="small" id="email">' + esc(userEmail) + '</p>' : '') +
     '<p id="status" class="desc" role="status" aria-live="polite">Pastikan data di bawah ini benar-benar milikmu, ya!</p>' +
     art('bow', 'bow') +
     profile(person) +
     '<button class="btn green" id="confirm" type="button">Ya, ini saya &nbsp; →</button>' +
-    '<button class="btn secondary" id="back" type="button">Bukan saya</button>'
+    (isDemo ? '<button class="btn secondary" id="back" type="button">Coba nomor serdik lain (Demo)</button>' : '') +
+    '<button class="btn secondary" id="logout" type="button">Keluar</button>' +
+    (isDemo ? '' : helpCard(person?.nosis || target))
   );
   $('#confirm').onclick = () => {
     if (!person || busy) return;
     showScratch();
   };
-  $('#back').onclick = () => {
-    const previous = target;
-    target = '';
-    showLookup(previous);
-    const input = $('#nosis');
-    if (input) {
-      input.focus();
-      input.select?.();
-    }
-  };
+  const backBtn = $('#back');
+  if (backBtn) {
+    backBtn.onclick = () => {
+      const previous = target;
+      target = '';
+      showLookup(previous);
+      const input = $('#nosis');
+      if (input) {
+        input.focus();
+        input.select?.();
+      }
+    };
+  }
+  $('#logout').onclick = () => void performLogout(false);
 }
 
 function celebrateSecret() {
@@ -698,7 +744,7 @@ function showRecipient(recipientData) {
     '</div>' +
     helpCard(target) +
     '<button class="btn green" id="saveCard" type="button">Unduh kartu rahasia</button>' +
-    '<button class="btn secondary" id="backLookup" type="button">Kembali ke pencarian</button>' +
+    (isDemo ? '<button class="btn secondary" id="backLookup" type="button">Kembali ke pencarian</button>' : '') +
     '<button class="btn secondary" id="logout" type="button">Saya sudah menyimpan hasil &amp; keluar</button>'
   );
   celebrateSecret();
@@ -709,15 +755,18 @@ function showRecipient(recipientData) {
       showError('Kartu belum berhasil dibuat. Coba lagi atau screenshot halaman ini.');
     }
   };
-  $('#backLookup').onclick = async () => {
-    if (busy) return;
-    const ok = await confirmAction({ title: 'Sudah menyimpan kartu?', description: 'Pastikan hasil telah disimpan. Kartu hanya dapat dibuka sekali, kecuali di-reset oleh panitia.', accept: 'Sudah, kembali' });
-    if (!ok) return;
-    clearRetry(target);
-    target = '';
-    openedNosis = '';
-    showLookup('');
-  };
+  const backLookupBtn = $('#backLookup');
+  if (backLookupBtn) {
+    backLookupBtn.onclick = async () => {
+      if (busy) return;
+      const ok = await confirmAction({ title: 'Sudah menyimpan kartu?', description: 'Pastikan hasil telah disimpan. Kartu hanya dapat dibuka sekali, kecuali di-reset oleh panitia.', accept: 'Sudah, kembali' });
+      if (!ok) return;
+      clearRetry(target);
+      target = '';
+      openedNosis = '';
+      showLookup('');
+    };
+  }
   $('#logout').onclick = () => void performLogout(true);
 }
 
@@ -734,10 +783,11 @@ function showAlreadyOpened(nosis) {
     'Hasil undian untuk Nomor Serdik ' + esc(nosis) + ' hanya ditampilkan satu kali saat kamu membuka scratch card. Cek kembali screenshot atau kartu yang sudah kamu simpan, ya.' +
     '</p>' +
     helpCard(nosis) +
-    '<button class="btn green" id="backLookup" type="button">Kembali ke pencarian</button>' +
+    (isDemo ? '<button class="btn green" id="backLookup" type="button">Kembali ke pencarian</button>' : '') +
     '<button class="btn secondary" id="logout" type="button">Keluar</button>'
   );
-  $('#backLookup').onclick = () => showLookup('');
+  const backLookupBtn = $('#backLookup');
+  if (backLookupBtn) backLookupBtn.onclick = () => showLookup('');
   $('#logout').onclick = () => void performLogout(false);
 }
 
@@ -883,7 +933,9 @@ function showScratch() {
     scratchStatus.textContent = 'Menyiapkan nama penerima…';
     try {
       pendingKey = pendingKey || retryKey(target, true);
-      const data = await api('reveal', { 'X-Serdik': target, 'X-Reveal-Key': pendingKey });
+      const headers = { 'X-Reveal-Key': pendingKey };
+      if (isDemo && target) headers['X-Serdik'] = target;
+      const data = await api('reveal', headers);
       if (!data?.recipient) {
         done = true;
         showAlreadyOpened(target);
@@ -911,7 +963,13 @@ function showScratch() {
       if (err.code === 'closed' || err.code === 'account_used' || err.code === 'pairing_invalid') {
         done = true;
         clearRetry(target);
-        showLookup(target, err.message);
+        if (isDemo) {
+          showLookup(target, err.message);
+        } else if (err.code === 'closed') {
+          showClosed(target);
+        } else {
+          showIdentity(person);
+        }
         showError(err.message);
         return;
       }
@@ -956,28 +1014,51 @@ async function load() {
     userEmail = data.email || '';
     canRevealGlobal = Boolean(data.canReveal);
     openedNosis = data.openedNosis || '';
-    if (openedNosis) {
-      const pending = retryKey(openedNosis, false);
-      if (pending) {
-        try {
-          target = openedNosis;
-          const recovered = await api('reveal', { 'X-Serdik': openedNosis, 'X-Reveal-Key': pending });
-          if (recovered?.recipient) {
-            person = recovered.self || { nosis: openedNosis };
-            showRecipient(recovered.recipient);
-            return;
-          }
-        } catch (err) {
-          if (err.code === 'already_opened' || err.code === 'account_used') {
-            clearRetry(openedNosis);
-          } else {
-            showUnavailable('Koneksi gagal saat memulihkan kartu. Muat ulang halaman untuk mencoba lagi.');
-            return;
+    const resolvedNosis = data.nosis || openedNosis || '';
+    if (resolvedNosis) {
+      target = resolvedNosis;
+      if (data.alreadyOpened || openedNosis) {
+        const pending = retryKey(resolvedNosis, false);
+        if (pending) {
+          try {
+            const headers = { 'X-Reveal-Key': pending };
+            if (isDemo) headers['X-Serdik'] = resolvedNosis;
+            const recovered = await api('reveal', headers);
+            if (recovered?.recipient) {
+              person = recovered.self || data.self || { nosis: resolvedNosis };
+              showRecipient(recovered.recipient);
+              return;
+            }
+          } catch (err) {
+            if (err.code === 'already_opened' || err.code === 'account_used') {
+              clearRetry(resolvedNosis);
+            } else {
+              showUnavailable('Koneksi gagal saat memulihkan kartu. Muat ulang halaman untuk mencoba lagi.');
+              return;
+            }
           }
         }
       }
+      if (data.alreadyOpened) {
+        showAlreadyOpened(resolvedNosis);
+        return;
+      }
+      if (!canRevealGlobal) {
+        showClosed(resolvedNosis);
+        return;
+      }
+      if (data.notFound || !data.self) {
+        showNotFound(resolvedNosis);
+        return;
+      }
+      showIdentity(data.self);
+      return;
     }
-    showLookup('');
+    if (isDemo) {
+      showLookup('');
+      return;
+    }
+    showSignIn(messages.serdik_missing, true);
   } catch (err) {
     if (err.status === 401) {
       if (errorParam && messages[errorParam]) {

@@ -74,20 +74,20 @@ Participant access is gated server-side by `SANTA_PARTICIPANTS_ENABLED=true` (an
 
 1. **Login (`GET /api/participant?action=login`)**:
    - Discovers the OIDC provider configured via `TRUTH_ISSUER` using `openid-client` with non-repudiation checks enabled (`oidc.enableNonRepudiationChecks`).
-   - Generates a PKCE code verifier (`S256`), `state`, and `nonce`, serializes them into a 10-minute `__Host-santa-flow` cookie signed with HMAC-SHA256 (`SANTA_FLOW_SECRET`).
+   - Requests `scope: 'openid profile email'` and generates a PKCE code verifier (`S256`), `state`, and `nonce`, serialized into a 10-minute `__Host-santa-flow` cookie signed with HMAC-SHA256 (`SANTA_FLOW_SECRET`).
 2. **Callback (`GET /api/truth-callback`)**:
    - Validates the signed flow cookie and completes `oidc.authorizationCodeGrant`.
-   - Extracts `sub`, `iss`, `email`, and `email_verified` (falling back to `oidc.fetchUserInfo` if needed).
-   - Enforces `email_verified === true` and the exact domain `@p3md.sbm-itb.ac.id`.
-   - Generates a 32-byte hex session token, logs out any prior session cookie, calls `santa_truth_audit_login` (or `santa_truth_demo_login` in `mode=demo`), and sets `__Host-santa-session` (or `__Host-santa-demo-session` for demo; `Max-Age=7200`, `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`).
+   - Extracts `sub`, `iss`, `email`, and `name` / `given_name` (falling back to `oidc.fetchUserInfo` if needed).
+   - Parses `Nomor Serdik` from `name` (`^Serdik\s+([0-9]{1,12})$`). In production, accounts without a valid `Serdik <number>` are rejected (`?error=serdik_missing`); in `mode=demo`, `nosis` is optional.
+   - Generates a 32-byte hex session token, logs out any prior session cookie, binds `identity_nosis` via `santa_truth_audit_login` (or `santa_truth_demo_login` in `mode=demo`), and sets `__Host-santa-session` (or `__Host-santa-demo-session` for demo; `Max-Age=7200`, `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`).
 3. **Audited Operations (`me`, `lookup`, `reveal`, `logout`)**:
    - `POST` actions (`lookup`, `reveal`, `logout`) enforce same-origin checks (`req.headers.origin === SANTA_ORIGIN`).
-   - `lookup` and `reveal` validate the numeric `X-Serdik` header (`^[0-9]{1,12}$`).
+   - In production, `santa_truth_audit_participant` resolves the participant solely from the session-bound `nosis` (ignoring any client-supplied `X-Serdik`), and `me` returns the participant's own profile directly. In `mode=demo`, `X-Serdik` remains optional for testing other dummy numbers.
    - `reveal` requires a 64-hex `X-Reveal-Key` header, hashes it together with the session token (`sha256(session + ':' + retryKey)`), and passes it to `santa_truth_audit_participant`.
 
 ### 4-Step Participant UI (`frontend/participant.js`)
 
-1. **Step 1 — Sign-In & Nomor Serdik Lookup**: Displays Truth SSO sign-in when unauthenticated; once signed in, shows the verified `@p3md.sbm-itb.ac.id` email and `Nomor Serdik` input form.
+1. **Step 1 — Sign-In**: Displays Truth SSO sign-in when unauthenticated; once signed in, production skips manual `Nomor Serdik` entry and loads the participant's own profile directly (while `/truth-demo.html` supports both auto-resolved Step 2 and optional manual dummy lookup).
 2. **Step 2 — Identity Confirmation (*Is This You?*)**: Displays the participant’s `Nomor Serdik`, `Nama`, `Asal Perusahaan`, `Grup`, `Elemen`, `Kelas`, and mapped `Keluarga Asuh` name (1–20 mapped to `Meteor` through `Galaksi`).
 3. **Step 3 — Interactive Scratch Card (*Your Little Secret*)**:
    - Renders a metallic gold-foil HTML5 `<canvas>` (`640×420`).
