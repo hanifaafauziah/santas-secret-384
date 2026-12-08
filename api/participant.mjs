@@ -59,13 +59,13 @@ export function normalizeEmail(value) {
 export function parseSerdikFromName(value) {
   if (typeof value !== 'string') return null;
   const match = value.trim().match(/^serdik\s+([0-9]{1,12})$/i);
-  return match ? match[1] : null;
+  return match ? parseSerdikClaim(match[1]) : null;
 }
 
 export function parseSerdikClaim(value) {
   if (typeof value !== 'string' && typeof value !== 'number') return null;
   const normalized = String(value).trim();
-  return /^[0-9]{1,12}$/.test(normalized) ? normalized : null;
+  return /^[0-9]{1,12}$/.test(normalized) ? normalized.replace(/^0+(?=[0-9])/, '') : null;
 }
 
 export async function participantHandler(req, res, forcedOperation) {
