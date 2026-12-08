@@ -48,10 +48,24 @@ async function rpc(name, args) {
   return response.json();
 }
 
+const validEmail = value => typeof value === 'string' && value.length <= 254 && /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(value);
+
+export function normalizeEmail(value) {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return validEmail(trimmed) ? trimmed : null;
+}
+
 export function parseSerdikFromName(value) {
   if (typeof value !== 'string') return null;
   const match = value.trim().match(/^serdik\s+([0-9]{1,12})$/i);
   return match ? match[1] : null;
+}
+
+export function parseSerdikClaim(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return null;
+  const normalized = String(value).trim();
+  return /^[0-9]{1,12}$/.test(normalized) ? normalized : null;
 }
 
 export async function participantHandler(req, res, forcedOperation) {
@@ -144,22 +158,20 @@ export async function participantHandler(req, res, forcedOperation) {
       const claims = tokens.claims();
       stage = 'identity_claims';
       if (!claims?.sub || !claims.iss) { diagnostic('missing_subject_or_issuer'); return redirect(page + '?error=identity'); }
-      // The signed ID token or subject-bound UserInfo supplies the registered email and profile name.
-      const validEmail = value => typeof value === 'string' && value.length <= 254 && /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(value);
-      let email = claims.email;
-      let name = claims.name ?? claims.given_name;
-      if (!validEmail(email) || !parseSerdikFromName(name)) {
+      // The signed ID token or subject-bound UserInfo supplies the registered email and profile name/serdik.
+      let email = normalizeEmail(claims.email);
+      let nosis = parseSerdikFromName(claims.name ?? claims.given_name) ?? parseSerdikClaim(claims.no_serdik);
+      if (!email || !nosis) {
         try {
           const info = await oidc.fetchUserInfo(config, tokens.access_token, claims.sub);
-          if (!validEmail(email)) email = info.email;
-          if (!parseSerdikFromName(name)) name = info.name ?? info.given_name;
+          email ??= normalizeEmail(info.email);
+          nosis ??= parseSerdikFromName(info.name ?? info.given_name) ?? parseSerdikClaim(info.no_serdik);
         } catch (error) { diagnostic('userinfo_failed',error); return redirect(page + '?error=identity'); }
       }
-      if (!validEmail(email)) {
+      if (!email) {
         diagnostic('registered_email_missing_or_invalid');
         return redirect(page + '?error=identity');
       }
-      const nosis = parseSerdikFromName(name);
       if (!demo && !nosis) {
         diagnostic('serdik_claim_missing_or_invalid');
         return redirect(page + '?error=serdik_missing');

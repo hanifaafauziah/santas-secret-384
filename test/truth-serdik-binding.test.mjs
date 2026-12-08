@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
-import { parseSerdikFromName } from '../api/participant.mjs';
+import { normalizeEmail, parseSerdikClaim, parseSerdikFromName } from '../api/participant.mjs';
 
 const sha256 = value => createHash('sha256').update(value).digest('hex');
 
@@ -15,6 +15,20 @@ test('parseSerdikFromName extracts digits from Serdik <number> and rejects inval
   assert.equal(parseSerdikFromName('Serdik'), null);
   assert.equal(parseSerdikFromName(''), null);
   assert.equal(parseSerdikFromName(null), null);
+});
+
+test('normalizeEmail and parseSerdikClaim trim valid values and reject invalid values', () => {
+  assert.equal(normalizeEmail('  arvy_muhammad@p3md.sbm-itb.ac.id  '), 'arvy_muhammad@p3md.sbm-itb.ac.id');
+  assert.equal(normalizeEmail('   '), null);
+  assert.equal(normalizeEmail('not-an-email'), null);
+  assert.equal(normalizeEmail(null), null);
+
+  assert.equal(parseSerdikClaim('131'), '131');
+  assert.equal(parseSerdikClaim(' 008 '), '008');
+  assert.equal(parseSerdikClaim(294), '294');
+  assert.equal(parseSerdikClaim('Serdik 294'), null);
+  assert.equal(parseSerdikClaim(''), null);
+  assert.equal(parseSerdikClaim(null), null);
 });
 
 test('truth_serdik_session_binding binds production sessions to own nosis and supports hybrid demo', async () => {
