@@ -1,5 +1,5 @@
 const base=Deno.env.get("SUPABASE_URL")!,key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const userActions=new Set(["status"]),adminActions=new Set(["adminList","progressReport","import","randomize","release","resetIndividual","resetProgress","resetRandomization","requestPreview","requestApply","categoryPreview","categoryApply","requestCancel","activityList","adminLogin","adminLogout","exportAll","exportFiltered","copyPending","masterExport"]);
+const userActions=new Set(["status"]),adminActions=new Set(["markScratch","adminList","progressReport","import","randomize","release","resetIndividual","resetProgress","resetRandomization","requestPreview","requestApply","categoryPreview","categoryApply","requestCancel","activityList","adminLogin","adminLogout","exportAll","exportFiltered","copyPending","masterExport"]);
 Deno.serve(async req=>{
  const headers={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS, GET","Cache-Control":"no-store","Content-Type":"application/json","X-Content-Type-Options":"nosniff"};
  const send=(x:unknown,status=200)=>new Response(JSON.stringify(x),{status,headers});
