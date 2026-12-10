@@ -726,19 +726,6 @@ function saveSecretCard(rawRecipient) {
 }
 
 function showRecipient(recipientData) {
-  if (isDemo) return showDemoRecipient(recipientData);
-  currentRecipient = recipientData;
-  openedNosis = target || openedNosis;
-  shell(4, '',
-    art('bow', 'bow') +
-    '<div id="result"><h1 class="headline" id="recipientName"></h1></div>' +
-    '<button class="btn secondary" id="logout" type="button">Keluar</button>'
-  );
-  $('#recipientName').textContent = recipientData.name || '';
-  $('#logout').onclick = () => void performLogout(false);
-}
-
-function showDemoRecipient(recipientData) {
   currentRecipient = recipientData;
   openedNosis = target || recipientData?.nosis || openedNosis;
   shell(
@@ -750,10 +737,10 @@ function showDemoRecipient(recipientData) {
     '<div id="result">' +
     profile(recipientData) +
     '</div>' +
-    '<p id="status" class="small" role="status" aria-live="polite">Kartu berhasil dibuka! Simpan hasilnya sebelum keluar.</p>' +
+    '<p id="status" class="small" role="status" aria-live="polite">Kartu berhasil dibuka! Kamu bisa melihat hasilnya kembali.</p>' +
     '<div class="secret-warning">' +
     '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="15" rx="3"/><path d="m8 6 2-3h4l2 3"/><circle cx="12" cy="13.5" r="3.5"/></svg>' +
-    '<div><strong>Jangan lupa screenshot!</strong><p>Hasil undian ini hanya ditampilkan sekali. Simpan screenshot atau unduh kartu sebelum menutup atau keluar dari halaman, ya. Rahasiakan hasilnya sampai Hari H.</p></div>' +
+    '<div><strong>Jangan lupa screenshot!</strong><p>Kamu bisa melihat kembali hasil undian dengan masuk menggunakan akun Truth. Simpan screenshot atau unduh kartu jika diperlukan. Rahasiakan hasilnya sampai Hari H.</p></div>' +
     '</div>' +
     helpCard(target) +
     '<button class="btn green" id="saveCard" type="button">Unduh kartu rahasia</button>' +
@@ -772,7 +759,7 @@ function showDemoRecipient(recipientData) {
   if (backLookupBtn) {
     backLookupBtn.onclick = async () => {
       if (busy) return;
-      const ok = await confirmAction({ title: 'Sudah menyimpan kartu?', description: 'Pastikan hasil telah disimpan. Kartu hanya dapat dibuka sekali, kecuali di-reset oleh panitia.', accept: 'Sudah, kembali' });
+      const ok = await confirmAction({ title: 'Sudah menyimpan kartu?', description: 'Kamu dapat melihat kembali hasil undian.', accept: 'Sudah, kembali' });
       if (!ok) return;
       clearRetry(target);
       target = '';
@@ -780,7 +767,7 @@ function showDemoRecipient(recipientData) {
       showLookup('');
     };
   }
-  $('#logout').onclick = () => void performLogout(true);
+  $('#logout').onclick = () => void performLogout(false);
 }
 
 function showAlreadyOpened(nosis) {
@@ -793,7 +780,7 @@ function showAlreadyOpened(nosis) {
     '<div class="eyebrow">Your little secret is safe</div>' +
     '<h1 class="headline">Kartu sudah<br>dibuka!</h1>' +
     '<p id="status" class="desc" role="status" aria-live="polite">' +
-    'Hasil undian untuk Nomor Serdik ' + esc(nosis) + ' hanya ditampilkan satu kali saat kamu membuka scratch card. Cek kembali screenshot atau kartu yang sudah kamu simpan, ya.' +
+    'Hasil undian untuk Nomor Serdik ' + esc(nosis) + ' belum dapat ditampilkan kembali saat ini. Coba muat ulang halaman atau hubungi panitia.' +
     '</p>' +
     helpCard(nosis) +
     (isDemo ? '<button class="btn green" id="backLookup" type="button">Kembali ke pencarian</button>' : '') +
@@ -821,7 +808,7 @@ function showScratch() {
     '<p id="scratchStatus" class="small scratch-status" role="status" aria-live="polite"></p>' +
     '<p id="status" class="sr" role="status" aria-live="polite">Siap membuka kartu?</p>' +
     '<button class="btn secondary" id="accessible" type="button" style="color:#fff7e6;border-color:#f5d698">Buka kartu tanpa menggosok</button>' +
-    '<p class="small" style="color:#f5d698">Gosok lapisan emas hingga nama penerima terlihat. Undian hanya bisa dibuka sekali, jadi simpan hasilnya, ya!</p>' +
+    '<p class="small" style="color:#f5d698">Gosok lapisan emas hingga nama penerima terlihat. Kamu bisa melihat kembali hasil undian setelah masuk.</p>' +
     '<button class="btn secondary" id="logout" type="button" style="color:#fff7e6;border-color:#fff7e688">Keluar</button>'
   );
 
