@@ -726,6 +726,19 @@ function saveSecretCard(rawRecipient) {
 }
 
 function showRecipient(recipientData) {
+  if (isDemo) return showDemoRecipient(recipientData);
+  currentRecipient = recipientData;
+  openedNosis = target || openedNosis;
+  shell(4, '',
+    art('bow', 'bow') +
+    '<div id="result"><h1 class="headline" id="recipientName"></h1></div>' +
+    '<button class="btn secondary" id="logout" type="button">Keluar</button>'
+  );
+  $('#recipientName').textContent = recipientData.name || '';
+  $('#logout').onclick = () => void performLogout(false);
+}
+
+function showDemoRecipient(recipientData) {
   currentRecipient = recipientData;
   openedNosis = target || recipientData?.nosis || openedNosis;
   shell(
@@ -1017,6 +1030,11 @@ async function load() {
     const resolvedNosis = data.nosis || openedNosis || '';
     if (resolvedNosis) {
       target = resolvedNosis;
+      if (!isDemo && data.recipient?.name && canRevealGlobal) {
+        person = data.self;
+        showRecipient(data.recipient);
+        return;
+      }
       if (data.alreadyOpened || openedNosis) {
         const pending = retryKey(resolvedNosis, false);
         if (pending) {
